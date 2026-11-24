@@ -1,0 +1,25 @@
+# Isolated dev/test stack: own database, dummy secrets, mail only to Mailpit.
+# docker compose --env-file docker/dev/dev.env -f docker-compose.yml -f compose.dev.yml up -d --build
+name: bibdev
+
+services:
+  php:
+    container_name: bibdev_php
+    ports: !override ["127.0.0.1:8082:80"]
+    volumes:
+      # Replaces .env so real SMTP credentials never enter the container
+      - ./docker/dev/dev.env:/var/www/html/.env:ro
+  mailpit:
+    container_name: bibdev_mailpit
+    restart: "no"
+    ports: !override ["127.0.0.1:8025:8025"]
+  mariadb:
+    container_name: bibdev_mariadb
+    restart: "no"
+    ports: !override []
+    volumes:
+      - ./db:/migrations:ro
+      - ./docker/dev/init-db.sh:/docker-entrypoint-initdb.d/init-db.sh:ro
+  phpmyadmin:
+    container_name: bibdev_phpmyadmin
+    ports: !override ["127.0.0.1:8081:80"]
