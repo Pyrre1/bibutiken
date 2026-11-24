@@ -282,9 +282,10 @@
 
             <div class="modal-filter-row">
                 <label style="margin:0;font-weight:400">
-                    Skicka ej till kunder som fått varumail för mindre än
+                    Skicka ej till kunder som fått varumail eller påminnelse för mindre än
                 </label>
-                <input type="number" name="min_days" id="reminder-min-days" value="7" min="0" max="365">
+                <input type="number" name="min_days" id="reminder-min-days"
+                    value="<?= PreOrder::DEFAULT_DAYS_BETWEEN_MAILS ?>" min="<?= PreOrder::MIN_DAYS_BETWEEN_MAILS ?>" max="365">
                 <span>dagar sedan</span>
             </div>
 

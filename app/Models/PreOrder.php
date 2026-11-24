@@ -11,6 +11,10 @@ class PreOrder
      */
     private const ORDER_NUMBER_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
+    /** Full days (24 h each) that must pass before a customer can get a new reminder. */
+    public const MIN_DAYS_BETWEEN_MAILS = 1;
+    public const DEFAULT_DAYS_BETWEEN_MAILS = 7;
+
     /**
      * Builds an order number like "2606-7K4X9": YYMM- + 5 random safe chars.
      * Does not guarantee uniqueness by itself — insertOrder() retries on
@@ -623,10 +627,14 @@ class PreOrder
     /**
      * Fetch orders eligible for reminder mail.
      * Excludes: ingen_mejl, no vinterfoder role, delivered,
-     * and optionally orders where info was sent within $minDaysSinceInfo days.
+     * and orders where the latest mail (info or reminder) is newer than $minDaysSinceLastMail days.
      */
-    public static function getReminderMailRecipients(int $minDaysSinceInfo = 7): array
+    public static function getReminderMailRecipients(int $minDaysSinceLastMail = self::DEFAULT_DAYS_BETWEEN_MAILS): array
     {
+        if ($minDaysSinceLastMail < self::MIN_DAYS_BETWEEN_MAILS) {
+            throw new InvalidArgumentException('Reminders need at least ' . self::MIN_DAYS_BETWEEN_MAILS . ' days between mails.');
+        }
+
         $pdo = Database::getConnection();
 
         $sql = 'SELECT o.id AS order_id, o.order_number,
@@ -650,12 +658,13 @@ class PreOrder
                         WHERE cr.name = "ingen_mejl"
                     )
                     AND o.info_sent_at IS NOT NULL
-                    AND o.info_sent_at <= DATE_SUB(NOW(), INTERVAL ? DAY)
+                    AND GREATEST(o.info_sent_at, COALESCE(o.paminnelse_sent_at, o.info_sent_at))
+                        <= DATE_SUB(NOW(), INTERVAL ? DAY)
                 GROUP BY o.id, c.id
                 ORDER BY o.created_at ASC';
 
         $stmt = $pdo->prepare($sql);
-        $stmt->execute([$minDaysSinceInfo]);
+        $stmt->execute([$minDaysSinceLastMail]);
         return $stmt->fetchAll();
     }
 

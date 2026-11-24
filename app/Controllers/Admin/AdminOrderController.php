@@ -73,10 +73,13 @@ class AdminOrderController
                 } elseif ($action === 'get_recipient_count') {
                     // AJAX — returns JSON recipient count for modal preview
                     $type             = $_POST['mail_type'] ?? 'info';
-                    $minDays          = (int)($_POST['min_days'] ?? 7);
+                    $minDays          = (int)($_POST['min_days'] ?? PreOrder::DEFAULT_DAYS_BETWEEN_MAILS);
                     $excludeSent      = ($_POST['exclude_sent'] ?? '1') === '1';
                     if ($type === 'reminder') {
-                        $recipients = PreOrder::getReminderMailRecipients($minDays);
+                        // Too few days: sending is refused, so nobody would receive it
+                        $recipients = $minDays < PreOrder::MIN_DAYS_BETWEEN_MAILS
+                            ? []
+                            : PreOrder::getReminderMailRecipients($minDays);
                     } else {
                         $recipients = PreOrder::getInfoMailRecipients($excludeSent);
                     }
@@ -145,12 +148,15 @@ class AdminOrderController
                     }
 
                 } elseif ($action === 'send_reminder_mail') {
-                    $minDays    = (int)($_POST['min_days'] ?? 7);
+                    $minDays    = (int)($_POST['min_days'] ?? PreOrder::DEFAULT_DAYS_BETWEEN_MAILS);
                     $subject    = trim($_POST['mail_subject'] ?? '');
                     $body       = trim($_POST['mail_body'] ?? '');
-                    $recipients = PreOrder::getReminderMailRecipients($minDays);
+                    $tooFewDays = $minDays < PreOrder::MIN_DAYS_BETWEEN_MAILS;
+                    $recipients = $tooFewDays ? [] : PreOrder::getReminderMailRecipients($minDays);
 
-                    if (empty($subject) || empty($body)) {
+                    if ($tooFewDays) {
+                        $error = 'Minsta antal dagar mellan mejlen är ' . PreOrder::MIN_DAYS_BETWEEN_MAILS . '.';
+                    } elseif (empty($subject) || empty($body)) {
                         $error = 'Ämne och brödtext krävs.';
                     } elseif (empty($recipients)) {
                         $error = 'Inga mottagare matchade filtren.';

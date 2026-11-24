@@ -227,6 +227,8 @@ document.addEventListener('DOMContentLoaded', function () {
     // Send confirmation
     sendBtn?.addEventListener('click', function (e) {
       e.preventDefault();
+      // form.submit() below skips HTML validation, so run it here
+      if (!sendBtn.form.reportValidity()) return;
       fetchRecipientCount(mailType, function (data) {
         const count = data.count;
         if (count === 0) {
