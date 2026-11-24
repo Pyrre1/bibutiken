@@ -11,6 +11,7 @@ class PreOrderController
         require_once __DIR__ . '/../../Models/Customer.php';
         require_once __DIR__ . '/../../Core/Security.php';
         require_once __DIR__ . '/../../Core/OrderMailVars.php';
+        require_once __DIR__ . '/../../Core/ErrorSummary.php';
 
         $pageTitle    = 'Förbeställning - Bibutiken';
         $activePage   = 'preorder';
@@ -134,7 +135,7 @@ class PreOrderController
                             $order
                         );
                     } catch (Throwable $e) {
-                        error_log('Pre-order confirmation email failed: ' . $e->getMessage());
+                        error_log('Pre-order confirmation email failed for order ' . $order['id'] . ': ' . ErrorSummary::forLog($e));
                     }
 
                     $formValues = ['customer_name' => '', 'customer_email' => ''];

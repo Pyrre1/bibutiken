@@ -10,6 +10,7 @@ class AdminOrderController
         require_once __DIR__ . '/../../Models/Customer.php';
         require_once __DIR__ . '/../../Core/MailService.php';
         require_once __DIR__ . '/../../Core/OrderMailVars.php';
+        require_once __DIR__ . '/../../Core/ErrorSummary.php';
 
         Auth::requireLogin();
 
@@ -137,7 +138,7 @@ class AdminOrderController
                                 $sent++;
                             } catch (Throwable $e) {
                                 $failed++;
-                                error_log('send_info_mail failed for order ' . $r['order_id'] . ': ' . $e->getMessage());
+                                error_log('send_info_mail failed for order ' . $r['order_id'] . ': ' . ErrorSummary::forLog($e));
                             }
                         }
                         if (!empty($sentIds)) {
@@ -189,7 +190,7 @@ class AdminOrderController
                                 $sent++;
                             } catch (Throwable $e) {
                                 $failed++;
-                                error_log('send_reminder_mail failed for order ' . $r['order_id'] . ': ' . $e->getMessage());
+                                error_log('send_reminder_mail failed for order ' . $r['order_id'] . ': ' . ErrorSummary::forLog($e));
                             }
                         }
                         if (!empty($sentIds)) {
