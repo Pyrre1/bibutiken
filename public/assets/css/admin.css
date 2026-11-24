@@ -10,7 +10,7 @@ body.admin {
 
 body.admin main {
   max-width: 1100px;
-  padding-top: calc(3.25rem + var(--space-6));
+  padding-top: var(--space-6);
 }
 
 body.admin h1 {
@@ -20,19 +20,19 @@ body.admin h1 {
 
 /* ── Admin nav ────────────────────────────────────────────── */
 .admin-nav {
-  position: fixed;
+  /* Sticky, not fixed: the header can wrap to several rows and must push the page down. */
+  position: sticky;
   top: 0;
-  left: 0;
-  right: 0;
   z-index: 100;
-  height: 3.25rem;
+  min-height: 3.25rem;
   background: var(--honey-700);
   color: var(--honey-200);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  padding: 0 var(--space-5);
-  gap: var(--space-4);
+  padding: var(--space-2) var(--space-5);
+  gap: var(--space-2) var(--space-4);
 }
 
 .admin-nav nav a[aria-current="page"] {
@@ -49,10 +49,13 @@ body.admin h1 {
 
 .admin-nav nav {
   display: flex;
-  gap: var(--space-3);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
 }
 
 .admin-nav nav a {
+  white-space: nowrap;
   font-size: var(--text-sm);
   font-weight: 600;
   color: var(--honey-200);
@@ -65,6 +68,13 @@ body.admin h1 {
 .admin-nav nav a:hover {
   background: var(--honey-600);
   color: var(--neutral-0);
+}
+
+/* Several menu rows here: scroll away instead of covering a small screen. */
+@media (max-width: 860px) {
+  .admin-nav {
+    position: static;
+  }
 }
 
 /* ── Admin table ──────────────────────────────────────────── */
