@@ -10,6 +10,7 @@ class PreOrderController
         require_once __DIR__ . '/../../Models/Settings.php';
         require_once __DIR__ . '/../../Models/Customer.php';
         require_once __DIR__ . '/../../Core/Security.php';
+        require_once __DIR__ . '/../../Core/OrderMailVars.php';
 
         $pageTitle    = 'Förbeställning - Bibutiken';
         $activePage   = 'preorder';
@@ -191,12 +192,12 @@ class PreOrderController
             return;
         }
 
-        $vars = [
-            'namn'    => $customerName,
-            'vara'    => $varaPlain,
-            'pris'    => number_format($totalOre / 100, 2, ',', ' '),
-            'ordernr' => $order['order_number'] ?? '',
-        ];
+        $vars = OrderMailVars::build(
+            $customerName,
+            $varaPlain,
+            $totalOre,
+            $order['order_number'] ?? ''
+        );
 
         // For HTML body, swap plain newline product list for <br> separated version
         $bodyHtml  = nl2br(htmlspecialchars($tmpl['brodtext']));

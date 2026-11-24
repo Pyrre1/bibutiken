@@ -9,6 +9,7 @@ class AdminOrderController
         require_once __DIR__ . '/../../Models/Settings.php';
         require_once __DIR__ . '/../../Models/Customer.php';
         require_once __DIR__ . '/../../Core/MailService.php';
+        require_once __DIR__ . '/../../Core/OrderMailVars.php';
 
         Auth::requireLogin();
 
@@ -111,12 +112,12 @@ class AdminOrderController
                         foreach ($recipients as $r) {
                             error_log('DEBUG order row: ' . print_r($r, true));
                             $varaHtml = implode('<br>', array_map('htmlspecialchars', explode("\n", $r['vara'])));
-                            $vars = [
-                                'namn'    => $r['customer_name'],
-                                'vara'    => $r['vara'],
-                                'pris'    => number_format($r['total_ore'] / 100, 2, ',', ' '),
-                                'ordernr' => $r['order_number'] ?? '',
-                            ];
+                            $vars = OrderMailVars::build(
+                                $r['customer_name'],
+                                $r['vara'],
+                                (int) $r['total_ore'],
+                                $r['order_number'] ?? ''
+                            );
                             $bodyHtml = str_replace('{varor}', $varaHtml, nl2br(htmlspecialchars($body)));
                             try {
                                 $mailer->send(
@@ -160,12 +161,12 @@ class AdminOrderController
                         $sentIds = [];
                         foreach ($recipients as $r) {
                             $varaHtml = implode('<br>', array_map('htmlspecialchars', explode("\n", $r['vara'])));
-                            $vars = [
-                                'namn'    => $r['customer_name'],
-                                'vara'    => $r['vara'],
-                                'pris'    => number_format($r['total_ore'] / 100, 2, ',', ' '),
-                                'ordernr' => $r['order_number'] ?? '',
-                            ];
+                            $vars = OrderMailVars::build(
+                                $r['customer_name'],
+                                $r['vara'],
+                                (int) $r['total_ore'],
+                                $r['order_number'] ?? ''
+                            );
                             $bodyHtml = str_replace('{varor}', $varaHtml, nl2br(htmlspecialchars($body)));
                             try {
                                 $mailer->send(
