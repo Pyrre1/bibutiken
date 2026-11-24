@@ -4,3 +4,6 @@ composer.phar
 *.log
 .DS_Store
 
+.scratch/
+
+CLAUDE.md
