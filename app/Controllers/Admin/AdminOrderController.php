@@ -113,7 +113,6 @@ class AdminOrderController
                         $failed   = 0;
                         $sentIds  = [];
                         foreach ($recipients as $r) {
-                            error_log('DEBUG order row: ' . print_r($r, true));
                             $varaHtml = implode('<br>', array_map('htmlspecialchars', explode("\n", $r['vara'])));
                             $vars = OrderMailVars::build(
                                 $r['customer_name'],
