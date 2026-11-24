@@ -40,9 +40,9 @@ class MailService
         ?int $orderId = null
     ): true {
         // 1. Substitute placeholders in subject and body
-        $subject    = $this->substitute($subject,   $vars);
-        $bodyHtml   = $this->substitute($bodyHtml,  $vars);
-        $bodyPlain  = $this->substitute($bodyPlain, $vars);
+        $subject    = self::substitute($subject,       $vars);
+        $bodyHtml   = self::substituteHtml($bodyHtml,  $vars);
+        $bodyPlain  = self::substitute($bodyPlain,     $vars);
 
         // 2. Append unsubscribe footer
         if ($role !== null && $customerId !== null) {
@@ -100,7 +100,18 @@ class MailService
     // Placeholder substitution
     // ─────────────────────────────────────────────
 
-    private function substitute(string $text, array $vars): string
+    /** For HTML bodies: values may come from customers, so they are escaped. */
+    public static function substituteHtml(string $html, array $vars): string
+    {
+        $escapedVars = array_map(
+            fn($value) => nl2br(htmlspecialchars((string) $value)),
+            $vars
+        );
+        return self::substitute($html, $escapedVars);
+    }
+
+    /** For subject and plain text only: values are NOT escaped. */
+    public static function substitute(string $text, array $vars): string
     {
         foreach ($vars as $key => $value) {
             $text = str_replace('{' . $key . '}', (string) $value, $text);
