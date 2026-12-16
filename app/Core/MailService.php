@@ -4,6 +4,8 @@ use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\SMTP;
 use PHPMailer\PHPMailer\Exception as MailerException;
 
+require_once __DIR__ . '/ErrorSummary.php';
+
 class MailService
 {
     private array $config;
@@ -187,7 +189,7 @@ class MailService
             ]);
         } catch (PDOException $e) {
             // Log failure must never crash the app — silently ignore
-            error_log('MailService::log failed: ' . $e->getMessage());
+            error_log('MailService::log failed (SQLSTATE ' . $e->getCode() . '): ' . ErrorSummary::forLog($e));
         }
     }
 }
