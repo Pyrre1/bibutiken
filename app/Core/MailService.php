@@ -128,7 +128,7 @@ class MailService
     private function unsubscribeUrl(int $customerId, string $role): string
     {
         $token = hash_hmac('sha256', $customerId . $role, $this->config['mail']['secret_key']);
-        $base  = rtrim(getenv('APP_URL') ?: 'https://strangnasbirodskap.se', '/');
+        $base  = rtrim($_ENV['APP_URL'], '/');
         return $base . '/avregistrera?id=' . $customerId . '&roll=' . urlencode($role) . '&token=' . $token;
     }
 

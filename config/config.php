@@ -1,19 +1,19 @@
 <?php
 return [
     'db' => [
-        'host' => getenv('DB_HOST'),
-        'name' => getenv('DB_NAME'),
-        'user' => getenv('DB_USER'),
-        'pass' => getenv('DB_PASS'),
+        'host' => $_ENV['DB_HOST'],
+        'name' => $_ENV['DB_NAME'],
+        'user' => $_ENV['DB_USER'],
+        'pass' => $_ENV['DB_PASS'],
     ],
 
     'mail' => [
-        'from_email'    => getenv('MAIL_FROM'),
-        'from_name'     => getenv('MAIL_FROM_NAME'),
-        'secret_key'    => getenv('MAIL_SECRET_KEY'),
-        'smtp_host'     => getenv('MAIL_SMTP_HOST') ?: 'mailout.one.com',
-        'smtp_port'     => (int)(getenv('MAIL_SMTP_PORT') ?: 587),
-        'smtp_user'     => getenv('MAIL_FROM'),
-        'smtp_pass'     => getenv('MAIL_SMTP_PASS'),
+        'from_email'    => $_ENV['MAIL_FROM'],
+        'from_name'     => $_ENV['MAIL_FROM_NAME'],
+        'secret_key'    => $_ENV['MAIL_SECRET_KEY'],
+        'smtp_host'     => ($_ENV['MAIL_SMTP_HOST'] ?? '') ?: 'mailout.one.com',
+        'smtp_port'     => (int)(($_ENV['MAIL_SMTP_PORT'] ?? '') ?: 587),
+        'smtp_user'     => $_ENV['MAIL_FROM'],
+        'smtp_pass'     => $_ENV['MAIL_SMTP_PASS'],
     ],
 ];
