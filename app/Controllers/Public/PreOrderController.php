@@ -23,15 +23,7 @@ class PreOrderController
             $reminderError   = null;
 
             if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['reminder_submit'])) {
-                Security::validateCsrf($_POST['csrf_token'] ?? '');
-                $rName  = trim($_POST['reminder_name'] ?? '');
-                $rEmail = strtolower(trim($_POST['reminder_email'] ?? ''));
-                if (!$rName || !$rEmail || !filter_var($rEmail, FILTER_VALIDATE_EMAIL)) {
-                    $reminderError = 'Fyll i både namn och en giltig e-postadress.';
-                } else {
-                    Customer::findOrCreateCustomer($rName, $rEmail, 'vinterfoder');
-                    $reminderMessage = 'Du kommer få ett mejl när beställningen öppnar.';
-                }
+                [$reminderMessage, $reminderError] = self::handleReminderSignup();
             }
 
             require __DIR__ . '/../../Views/public/_header.php';
@@ -149,6 +141,38 @@ class PreOrderController
         require __DIR__ . '/../../Views/public/_header.php';
         require __DIR__ . '/../../Views/public/vinterfoder.php';
         require __DIR__ . '/../../Views/public/_footer.php';
+    }
+
+    /**
+     * Shares the order form's rate-limit table: one sign-up per IP per hour stops a script
+     * from filling the customer list with addresses that later get the season-opening mail.
+     *
+     * @return array{0: ?string, 1: ?string} [success message, error message]
+     */
+    private static function handleReminderSignup(): array
+    {
+        $hashedIp = PreOrder::hashIp();
+
+        if (!Security::validateCsrf($_POST['csrf_token'] ?? null)) {
+            PreOrder::logRejected($hashedIp, 'csrf');
+            return [null, 'Ogiltig begäran, försök igen.'];
+        }
+
+        if (!PreOrder::checkRateLimit($hashedIp)) {
+            PreOrder::logRejected($hashedIp, 'rate_limit');
+            return [null, 'Du har redan skrivit upp dig nyligen. Vänta en stund och försök igen.'];
+        }
+
+        $name  = trim($_POST['reminder_name'] ?? '');
+        $email = strtolower(trim($_POST['reminder_email'] ?? ''));
+        if ($name === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return [null, 'Fyll i både namn och en giltig e-postadress.'];
+        }
+
+        // Recorded only after validation, so a typo does not lock the visitor out for an hour.
+        PreOrder::recordAttempt($hashedIp);
+        Customer::findOrCreateCustomer($name, $email, 'vinterfoder');
+        return ['Du kommer få ett mejl när beställningen öppnar.', null];
     }
 
     private static function sendConfirmation(
