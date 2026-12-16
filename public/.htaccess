@@ -1,23 +1,24 @@
 RewriteEngine On
 DirectorySlash Off
 
+# 301 redirects from old .php URLs to new clean Swedish URLs.
+# RewriteRule, not Redirect: on one.com the root .htaccess rewrites into public/ first,
+# and Redirect would then see /public/... and never match.
+RewriteRule ^bihuset\.php$ /bihuset [R=301,L]
+RewriteRule ^biprodukter\.php$ /biprodukter [R=301,L]
+RewriteRule ^vinterfoder\.php$ /vinterfoder [R=301,L]
+RewriteRule ^admin/oversikt\.php$ /admin [R=301,L]
+RewriteRule ^admin/oppettider\.php$ /admin/oppettider [R=301,L]
+RewriteRule ^admin/kunder\.php$ /admin/kunder [R=301,L]
+RewriteRule ^admin/ordrar\.php$ /admin/ordrar [R=301,L]
+RewriteRule ^admin/produkter\.php$ /admin/produkter [R=301,L]
+RewriteRule ^admin/biprodukter\.php$ /admin/biprodukter [R=301,L]
+RewriteRule ^admin/login\.php$ /admin/login [R=301,L]
+RewriteRule ^admin/logout\.php$ /admin/logout [R=301,L]
+RewriteRule ^admin/export_orders\.php$ /admin/exportera/ordrar [R=301,L]
+RewriteRule ^admin/export_customers\.php$ /admin/exportera/kunder [R=301,L]
+
 # Route everything through index.php except real files and assets
 
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteRule ^ index.php [L]
-
-# 301 redirects from old .php URLs to new clean Swedish URLs
-
-Redirect 301 /bihuset.php /bihuset
-Redirect 301 /biprodukter.php /biprodukter
-Redirect 301 /vinterfoder.php /vinterfoder
-Redirect 301 /admin/oversikt.php /admin
-Redirect 301 /admin/oppettider.php /admin/oppettider
-Redirect 301 /admin/kunder.php /admin/kunder
-Redirect 301 /admin/ordrar.php /admin/ordrar
-Redirect 301 /admin/produkter.php /admin/produkter
-Redirect 301 /admin/biprodukter.php /admin/biprodukter
-Redirect 301 /admin/login.php /admin/login
-Redirect 301 /admin/logout.php /admin/logout
-Redirect 301 /admin/export_orders.php /admin/exportera/ordrar
-Redirect 301 /admin/export_customers.php /admin/exportera/kunder

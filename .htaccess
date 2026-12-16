@@ -1,0 +1,5 @@
+# one.com has no folder outside the web root, so the whole project is uploaded into it.
+# Serve every request from public/: .env, app/, config/, vendor/, db/ and .git/ are then never mapped to a URL.
+# No <IfModule>: without mod_rewrite Apache answers 500 to everything (fails closed).
+RewriteEngine On
+RewriteRule ^(.*)$ public/$1 [L]

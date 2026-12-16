@@ -1,0 +1,2 @@
+# Defense in depth if the root .htaccess is lost: PHP here is only included, never requested.
+Require all denied
