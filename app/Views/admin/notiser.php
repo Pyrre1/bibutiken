@@ -3,12 +3,17 @@
 <section class="admin-section">
     <h1>Notiser &amp; Banners</h1>
 
+    <?php if ($error): ?>
+        <div class="form-error"><p><?= Security::e($error) ?></p></div>
+    <?php endif; ?>
+
     <!-- Preorder toggle -->
     <div class="active-plan-preview" style="margin-bottom: var(--space-5);">
         <p class="preview-heading">Förbeställningar (vinterfoder)</p>
         <p class="source-label">Status: <strong><?= $preorderActive ? 'Öppen' : 'Stängd' ?></strong></p>
         <form method="post" action="/admin/notiser">
             <input type="hidden" name="action" value="toggle_preorder">
+            <input type="hidden" name="csrf_token" value="<?= Security::e(Security::csrfToken()) ?>">
             <button type="submit" class="btn-toggle <?= $preorderActive ? 'btn-toggle--active' : '' ?>">
                 <?= $preorderActive ? '🟢 Förbeställning öppen' : '🔴 Förbeställning stängd' ?>
             </button>
@@ -20,6 +25,7 @@
         <p class="preview-heading"><?= $editBanner ? 'Redigera banner' : 'Lägg till banner' ?></p>
         <form method="post" action="/admin/notiser">
             <input type="hidden" name="action" value="<?= $editBanner ? 'update' : 'create' ?>">
+            <input type="hidden" name="csrf_token" value="<?= Security::e(Security::csrfToken()) ?>">
             <?php if ($editBanner): ?>
                 <input type="hidden" name="id" value="<?= (int) $editBanner['id'] ?>">
             <?php endif; ?>
@@ -74,12 +80,14 @@
                 <td class="center">
                     <form method="post" action="/admin/notiser" style="display:inline;">
                         <input type="hidden" name="action" value="move">
+                        <input type="hidden" name="csrf_token" value="<?= Security::e(Security::csrfToken()) ?>">
                         <input type="hidden" name="id" value="<?= (int) $b['id'] ?>">
                         <input type="hidden" name="direction" value="up">
                         <button class="btn-icon" title="Flytta upp">▲</button>
                     </form>
                     <form method="post" action="/admin/notiser" style="display:inline;">
                         <input type="hidden" name="action" value="move">
+                        <input type="hidden" name="csrf_token" value="<?= Security::e(Security::csrfToken()) ?>">
                         <input type="hidden" name="id" value="<?= (int) $b['id'] ?>">
                         <input type="hidden" name="direction" value="down">
                         <button class="btn-icon" title="Flytta ned">▼</button>
@@ -88,6 +96,7 @@
                 <td class="center">
                     <form method="post" action="/admin/notiser">
                         <input type="hidden" name="action" value="toggle">
+                        <input type="hidden" name="csrf_token" value="<?= Security::e(Security::csrfToken()) ?>">
                         <input type="hidden" name="id" value="<?= (int) $b['id'] ?>">
                         <input type="hidden" name="active" value="<?= $b['active'] ? '0' : '1' ?>">
                         <button class="btn-icon <?= $b['active'] ? 'btn-icon--active' : 'btn-icon--paused' ?>"
@@ -102,6 +111,7 @@
                       <form method="post" action="/admin/notiser"
                           onsubmit="return confirm('Ta bort denna banner?')">
                           <input type="hidden" name="action" value="delete">
+                          <input type="hidden" name="csrf_token" value="<?= Security::e(Security::csrfToken()) ?>">
                           <input type="hidden" name="id" value="<?= (int) $b['id'] ?>">
                           <button class="btn-icon btn-icon--danger" title="Radera">🗑</button>
                       </form>
