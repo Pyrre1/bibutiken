@@ -2,49 +2,67 @@
 
 require_once __DIR__ . '/../../Models/Customer.php';
 
+/**
+ * GET shows a confirm button, POST unsubscribes.
+ * Why: mail scanners and link previews open links with GET, which would
+ * otherwise unsubscribe people who never clicked.
+ */
 class UnsubscribeController
 {
     public static function index(): void
     {
-        $config = require __DIR__ . '/../../../config/config.php';
-        $secretKey = $config['mail']['secret_key'];
+        $isPost = $_SERVER['REQUEST_METHOD'] === 'POST';
+        $input  = $isPost ? $_POST : $_GET;
 
-        $customerId = isset($_GET['id']) ? (int) $_GET['id'] : 0;
-        $role       = isset($_GET['roll']) ? trim($_GET['roll']) : '';
-        $token      = isset($_GET['token']) ? trim($_GET['token']) : '';
+        $customerId = isset($input['id']) ? (int) $input['id'] : 0;
+        $role       = isset($input['roll']) ? trim((string) $input['roll']) : '';
+        $token      = isset($input['token']) ? trim((string) $input['token']) : '';
 
-        // Basic input validation
-        if ($customerId <= 0 || $role === '' || $token === '') {
-            self::showError('Ogiltig länk.');
+        $linkError = self::linkError($customerId, $role, $token);
+        if ($linkError !== null) {
+            self::showError($linkError);
             return;
         }
 
-        // Allowed roles that can be unsubscribed via link — driven by DB, not hardcoded
-        $allowedRoles = Customer::getUnsubscribableRoles();
-        if (!in_array($role, $allowedRoles, true)) {
-            self::showError('Ogiltig roll.');
+        if (!$isPost) {
+            self::showConfirmForm($customerId, $role, $token);
             return;
         }
 
-        // Verify token
-        $expected = hash_hmac('sha256', $customerId . $role, $secretKey);
-        if (!hash_equals($expected, $token)) {
-            self::showError('Ogiltig eller utgången länk.');
+        if (!Security::validateCsrf($_POST['csrf_token'] ?? null)) {
+            self::showError('Sidan har gått ut.');
             return;
         }
 
-        // Check customer exists and has the role
-        $customer = Customer::getCustomerWithRole($customerId, $role);
-        if (!$customer) {
-            // Already removed or never had role — show success anyway (no info leakage)
-            self::showConfirmation();
-            return;
-        }
-
-        // Remove the role
+        // Already removed or never had the role: show success anyway (no info leakage)
         Customer::removeRole($customerId, $role);
-
         self::showConfirmation();
+    }
+
+    private static function linkError(int $customerId, string $role, string $token): ?string
+    {
+        if ($customerId <= 0 || $role === '' || $token === '') {
+            return 'Ogiltig länk.';
+        }
+
+        // Allowed roles come from the database, not hardcoded
+        if (!in_array($role, Customer::getUnsubscribableRoles(), true)) {
+            return 'Ogiltig roll.';
+        }
+
+        $config   = require __DIR__ . '/../../../config/config.php';
+        $expected = hash_hmac('sha256', $customerId . $role, $config['mail']['secret_key']);
+        if (!hash_equals($expected, $token)) {
+            return 'Ogiltig eller utgången länk.';
+        }
+
+        return null;
+    }
+
+    private static function showConfirmForm(int $customerId, string $role, string $token): void
+    {
+        http_response_code(200);
+        require __DIR__ . '/../../Views/public/avregistrera.php';
     }
 
     private static function showConfirmation(): void
