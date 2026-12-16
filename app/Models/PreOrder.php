@@ -14,6 +14,8 @@ class PreOrder
     /** Full days (24 h each) that must pass before a customer can get a new reminder. */
     public const MIN_DAYS_BETWEEN_MAILS = 1;
     public const DEFAULT_DAYS_BETWEEN_MAILS = 7;
+    /** Per IP, shared by order and reminder forms. Above 1: mobile networks and households share one IP. */
+    public const SUBMITS_PER_IP_PER_HOUR = 5;
 
     /**
      * Builds an order number like "2606-7K4X9": YYMM- + 5 random safe chars.
@@ -712,7 +714,7 @@ class PreOrder
             WHERE hashed_ip = ? AND attempted_at > DATE_SUB(NOW(), INTERVAL 1 HOUR)'
         );
         $stmt->execute([$hashedIp]);
-        return (int) $stmt->fetchColumn() === 0; // true = allowed
+        return (int) $stmt->fetchColumn() < self::SUBMITS_PER_IP_PER_HOUR; // true = allowed
     }
 
     public static function recordAttempt(string $hashedIp): void

@@ -2,6 +2,11 @@
 
 class PreOrderController
 {
+    /** Bots submit within a second or two; a person needs longer to read and fill in. */
+    private const MIN_SECONDS_BEFORE_SUBMIT = 10;
+    private const FORM_SHOWN_AT_SESSION_KEY = 'preorder_form_shown_at';
+    private const REMINDER_SUCCESS_MESSAGE = 'Du kommer få ett mejl när beställningen öppnar.';
+
     public static function index(): void
     {
         require_once __DIR__ . '/../../Core/Database.php';
@@ -17,6 +22,11 @@ class PreOrderController
         $activePage   = 'preorder';
         $extraStyles  = ['/assets/css/preorder.css'];
         $extraScripts = ['/assets/js/preorder.js'];
+
+        // Server-side clock: a browser-supplied timestamp could be faked or left out.
+        if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+            $_SESSION[self::FORM_SHOWN_AT_SESSION_KEY] = time();
+        }
 
         if (Settings::get('preorder_enabled', '1') !== '1') {
             $reminderMessage = null;
@@ -38,24 +48,14 @@ class PreOrderController
         $cartItems         = [];
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-            $hashedIp      = PreOrder::hashIp();
             $attemptedEmail = strtolower(trim($_POST['customer_email'] ?? ''));
+            $spamReason     = self::spamRejectionReason($attemptedEmail);
 
-            if (!Security::validateCsrf($_POST['csrf_token'] ?? null)) {
-                PreOrder::logRejected($hashedIp, 'csrf');
-                $error = 'Ogiltig begäran, försök igen.';
-            } elseif (!empty($_POST['website'])) {
-                PreOrder::logRejected($hashedIp, 'honeypot', $attemptedEmail ?: null);
-                // Silent fake success — do not reveal the honeypot
-                $successOrderNumber = null;
-            } elseif ((int)($_POST['form_loaded_at'] ?? 0) > 0 && (time() - (int)$_POST['form_loaded_at']) < 10) {
-                PreOrder::logRejected($hashedIp, 'timing');
-                $error = 'Formuläret skickades för snabbt. Försök igen.';
-            } elseif (!PreOrder::checkRateLimit($hashedIp)) {
-                PreOrder::logRejected($hashedIp, 'rate_limit');
-                $error = 'Du har redan skickat en förbeställning nyligen. Vänta en stund och försök igen.';
+            if ($spamReason === 'honeypot') {
+                // Silent: no error, so the bot learns nothing about the honeypot
+            } elseif ($spamReason !== null) {
+                $error = self::rejectionMessage($spamReason);
             } else {
-                PreOrder::recordAttempt($hashedIp);
                 $formValues['customer_name']  = trim($_POST['customer_name'] ?? '');
                 $formValues['customer_email'] = trim($_POST['customer_email'] ?? '');
 
@@ -109,6 +109,8 @@ class PreOrderController
                 if ($validationErrors) {
                     $error = implode(' ', array_unique($validationErrors));
                 } else {
+                    // Recorded only for a valid order, so fixing a typo does not use up the hourly limit.
+                    PreOrder::recordAttempt(PreOrder::hashIp());
                     $order = PreOrder::insertOrder(
                         $formValues['customer_name'],
                         $formValues['customer_email'],
@@ -144,35 +146,76 @@ class PreOrderController
     }
 
     /**
-     * Shares the order form's rate-limit table: one sign-up per IP per hour stops a script
-     * from filling the customer list with addresses that later get the season-opening mail.
+     * Stops a script from filling the customer list with addresses that later get the
+     * season-opening mail. Shares the order form's spam checks and rate-limit table.
      *
      * @return array{0: ?string, 1: ?string} [success message, error message]
      */
     private static function handleReminderSignup(): array
     {
-        $hashedIp = PreOrder::hashIp();
+        $name       = trim($_POST['reminder_name'] ?? '');
+        $email      = strtolower(trim($_POST['reminder_email'] ?? ''));
+        $spamReason = self::spamRejectionReason($email);
 
-        if (!Security::validateCsrf($_POST['csrf_token'] ?? null)) {
-            PreOrder::logRejected($hashedIp, 'csrf');
-            return [null, 'Ogiltig begäran, försök igen.'];
+        if ($spamReason === 'honeypot') {
+            return [self::REMINDER_SUCCESS_MESSAGE, null]; // fake success: reveal nothing to the bot
         }
-
-        if (!PreOrder::checkRateLimit($hashedIp)) {
-            PreOrder::logRejected($hashedIp, 'rate_limit');
-            return [null, 'Du har redan skrivit upp dig nyligen. Vänta en stund och försök igen.'];
+        if ($spamReason !== null) {
+            return [null, self::rejectionMessage($spamReason)];
         }
-
-        $name  = trim($_POST['reminder_name'] ?? '');
-        $email = strtolower(trim($_POST['reminder_email'] ?? ''));
         if ($name === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
             return [null, 'Fyll i både namn och en giltig e-postadress.'];
         }
 
-        // Recorded only after validation, so a typo does not lock the visitor out for an hour.
-        PreOrder::recordAttempt($hashedIp);
+        // Recorded only after validation, so a typo does not use up the hourly limit.
+        PreOrder::recordAttempt(PreOrder::hashIp());
         Customer::findOrCreateCustomer($name, $email, 'vinterfoder');
-        return ['Du kommer få ett mejl när beställningen öppnar.', null];
+        return [self::REMINDER_SUCCESS_MESSAGE, null];
+    }
+
+    /**
+     * Returns why a public POST looks like spam (a preorder_rejected_log reason), or null.
+     * Logs every rejection. Cheap checks that need no shared state come before the IP limit.
+     */
+    private static function spamRejectionReason(string $attemptedEmail): ?string
+    {
+        $hashedIp = PreOrder::hashIp();
+        $reason   = match (true) {
+            !Security::validateCsrf($_POST['csrf_token'] ?? null) => 'csrf',
+            !empty($_POST['website'])                             => 'honeypot',
+            self::isSubmittedTooFast()                            => 'timing',
+            !PreOrder::checkRateLimit($hashedIp)                  => 'rate_limit',
+            default                                               => null,
+        };
+
+        if ($reason !== null) {
+            $loggedEmail = ($reason === 'honeypot' && $attemptedEmail !== '') ? $attemptedEmail : null;
+            PreOrder::logRejected($hashedIp, $reason, $loggedEmail);
+        }
+        return $reason;
+    }
+
+    /** A POST without a recorded page view counts as too fast: the form was never shown. */
+    private static function isSubmittedTooFast(): bool
+    {
+        $shownAt = $_SESSION[self::FORM_SHOWN_AT_SESSION_KEY] ?? null;
+        return !is_int($shownAt) || time() - $shownAt < self::MIN_SECONDS_BEFORE_SUBMIT;
+    }
+
+    private static function rejectionMessage(string $spamReason): string
+    {
+        return match ($spamReason) {
+            'csrf'       => 'Ogiltig begäran, försök igen.',
+            'timing'     => 'Formuläret skickades för snabbt. Vänta några sekunder och försök igen.',
+            'rate_limit' => 'Många har skickat formuläret från ditt nätverk den senaste timmen. '
+                . 'Försök igen om en stund, eller mejla oss på ' . self::contactEmail() . '.',
+        };
+    }
+
+    private static function contactEmail(): string
+    {
+        $config = require __DIR__ . '/../../../config/config.php';
+        return $config['mail']['from_email'];
     }
 
     private static function sendConfirmation(

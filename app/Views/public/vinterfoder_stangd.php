@@ -13,6 +13,10 @@
 
         <form class="reminder-form" method="post" action="/vinterfoder" id="reminder-form" hidden>
             <input type="hidden" name="csrf_token" value="<?= Security::e(Security::csrfToken()) ?>">
+            <div aria-hidden="true" style="position:absolute;left:-9999px;top:-9999px;">
+                <label for="website">Lämna detta fält tomt</label>
+                <input type="text" name="website" id="website" tabindex="-1" autocomplete="off">
+            </div>
             <?php if ($reminderError): ?>
                 <p class="reminder-error"><?= Security::e($reminderError) ?></p>
             <?php endif; ?>
