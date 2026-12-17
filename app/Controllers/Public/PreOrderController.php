@@ -138,7 +138,8 @@ class PreOrderController
             }
         }
 
-        $products = Product::getActiveProducts();
+        $products     = Product::getActiveProducts();
+        $contactEmail = self::contactEmail();
 
         require __DIR__ . '/../../Views/public/_header.php';
         require __DIR__ . '/../../Views/public/vinterfoder.php';

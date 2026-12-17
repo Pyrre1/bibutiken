@@ -70,6 +70,22 @@ final class PreOrderFormSpamTest extends TestCase
         self::assertFalse(PreOrder::checkRateLimit($hashedIp));
     }
 
+    /** The privacy text named a hardcoded address instead of the configured one. */
+    public function testPrivacyTextLinksConfiguredContactEmail(): void
+    {
+        $config = require __DIR__ . '/../../config/config.php';
+        $contactEmail = $config['mail']['from_email'];
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        ob_start();
+        PreOrderController::index();
+        $page = (string) ob_get_clean();
+
+        self::assertStringContainsString(
+            'kontakta oss på <a href="mailto:' . $contactEmail . '">' . $contactEmail . '</a>',
+            $page
+        );
+    }
+
     private function postOrder(): string
     {
         $_SERVER['REQUEST_METHOD'] = 'POST';
