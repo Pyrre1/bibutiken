@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/Database.php';
+require_once __DIR__ . '/../Models/LoginLog.php';
 
 class Auth
 {
@@ -16,20 +17,25 @@ class Auth
         $user = $stmt->fetch();
 
         if (!$user) {
+            LoginLog::record(null, LoginLog::RESULT_UNKNOWN_USER);
             return ['success' => false, 'message' => 'Fel användarnamn eller lösenord.'];
         }
 
         if ($user['locked_until'] && strtotime($user['locked_until']) > time()) {
+            LoginLog::record($user['username'], LoginLog::RESULT_LOCKED);
             return ['success' => false, 'message' => 'Kontot är temporärt låst. Försök igen senare.'];
         }
 
         if (!password_verify($password, $user['password_hash'])) {
             self::registerFailedAttempt($pdo, $user);
+            LoginLog::record($user['username'], LoginLog::RESULT_WRONG_PASSWORD);
             return ['success' => false, 'message' => 'Fel användarnamn eller lösenord.'];
         }
 
         $stmt = $pdo->prepare('UPDATE admin_users SET failed_attempts = 0, locked_until = NULL WHERE id = ?');
         $stmt->execute([$user['id']]);
+
+        LoginLog::record($user['username'], LoginLog::RESULT_SUCCESS);
 
         session_regenerate_id(true);
         $_SESSION['admin_id'] = $user['id'];
