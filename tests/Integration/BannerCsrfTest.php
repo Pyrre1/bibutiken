@@ -9,8 +9,7 @@ require_once __DIR__ . '/../../app/Controllers/Admin/BannerController.php';
 
 /**
  * Needs the local test database. Every test is rolled back.
- * Separate processes: the controller renders its view with require_once (once per process),
- * and a missing CSRF check reaches exit, which must fail the test, not end the run.
+ * Separate processes: a missing CSRF check reaches exit, which must fail the test, not end the run.
  */
 #[RunTestsInSeparateProcesses]
 final class BannerCsrfTest extends TestCase
@@ -56,14 +55,26 @@ final class BannerCsrfTest extends TestCase
 
     public function testEveryFormCarriesCsrfToken(): void
     {
-        $_SERVER['REQUEST_METHOD'] = 'GET';
-        ob_start();
-        BannerController::index();
-        $page = (string) ob_get_clean();
+        $page = $this->get();
 
         $formCount = substr_count($page, '<form');
         self::assertGreaterThan(0, $formCount);
         self::assertSame($formCount, substr_count($page, 'name="csrf_token"'));
+    }
+
+    /** Views loaded with require_once rendered only on the first call per process. */
+    public function testRendersPageOnEveryCall(): void
+    {
+        self::assertStringContainsString('<form', $this->get());
+        self::assertStringContainsString('<form', $this->get());
+    }
+
+    private function get(): string
+    {
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        ob_start();
+        BannerController::index();
+        return (string) ob_get_clean();
     }
 
     /** @param array<string, string> $params */

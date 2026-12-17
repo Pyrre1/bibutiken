@@ -124,6 +124,6 @@ $inUpplev    = in_array($active, $upplevPages);
     <a href="/bihuset" <?= $active === 'bihuset' ? 'aria-current="page"' : '' ?>>Om bihuset</a>
 </div>
 <?php endif; ?>
-<?php require_once __DIR__ . '/_banners.php'; ?>
+<?php require __DIR__ . '/_banners.php'; ?>
 
 <script src="/assets/js/nav.js"></script>

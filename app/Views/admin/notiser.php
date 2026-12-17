@@ -1,4 +1,4 @@
-<?php require_once __DIR__ . '/../admin/_header.php'; ?>
+<?php require __DIR__ . '/../admin/_header.php'; ?>
 
 <section class="admin-section">
     <h1>Notiser &amp; Banners</h1>
@@ -125,4 +125,4 @@
 
 </section>
 
-<?php require_once __DIR__ . '/../admin/_footer.php'; ?>
+<?php require __DIR__ . '/../admin/_footer.php'; ?>

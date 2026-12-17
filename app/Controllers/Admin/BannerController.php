@@ -32,7 +32,7 @@ class BannerController
         $activePage  = 'notiser';
         $extraStyles = ['/assets/css/admin-notice.css'];
 
-        require_once __DIR__ . '/../../Views/admin/notiser.php';
+        require __DIR__ . '/../../Views/admin/notiser.php';
     }
 
     private static function handlePost(): void
