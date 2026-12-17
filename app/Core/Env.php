@@ -12,6 +12,8 @@ final class Env
         'APP_URL',
         'MAIL_FROM',
         'MAIL_FROM_NAME',
+        'CONTACT_EMAIL',
+        'PRIVACY_EMAIL',
         'MAIL_SMTP_PASS',
         'MAIL_SECRET_KEY',
     ];

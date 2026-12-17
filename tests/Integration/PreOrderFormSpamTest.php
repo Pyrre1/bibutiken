@@ -7,6 +7,7 @@ require_once __DIR__ . '/../../app/Controllers/Public/PreOrderController.php';
 require_once __DIR__ . '/../../app/Core/Database.php';
 require_once __DIR__ . '/../../app/Models/Settings.php';
 require_once __DIR__ . '/../../app/Models/PreOrder.php';
+require_once __DIR__ . '/../../app/Core/SiteEmails.php';
 
 /**
  * Spam checks on the open winter feed order form.
@@ -70,18 +71,17 @@ final class PreOrderFormSpamTest extends TestCase
         self::assertFalse(PreOrder::checkRateLimit($hashedIp));
     }
 
-    /** The privacy text named a hardcoded address instead of the configured one. */
-    public function testPrivacyTextLinksConfiguredContactEmail(): void
+    /** The privacy text named a hardcoded address, then the sender address (webb@) nobody reads. */
+    public function testPrivacyTextLinksConfiguredPrivacyEmail(): void
     {
-        $config = require __DIR__ . '/../../config/config.php';
-        $contactEmail = $config['mail']['from_email'];
+        $privacyEmail = SiteEmails::privacy();
         $_SERVER['REQUEST_METHOD'] = 'GET';
         ob_start();
         PreOrderController::index();
         $page = (string) ob_get_clean();
 
         self::assertStringContainsString(
-            'kontakta oss på <a href="mailto:' . $contactEmail . '">' . $contactEmail . '</a>',
+            'kontakta oss på <a href="mailto:' . $privacyEmail . '">' . $privacyEmail . '</a>',
             $page
         );
     }

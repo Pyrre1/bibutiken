@@ -3,6 +3,7 @@
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/../../app/Core/Security.php';
+require_once __DIR__ . '/../../app/Core/SiteEmails.php';
 require_once __DIR__ . '/../../app/Controllers/Public/UnsubscribeController.php';
 
 /** Needs the local test database. Every test is rolled back. */

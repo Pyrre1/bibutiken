@@ -78,7 +78,7 @@ class MailService
 
             $mail->setFrom($cfg['from_email'], $cfg['from_name']);
             $mail->addAddress($toEmail, $toName);
-            $mail->addReplyTo($cfg['from_email'], $cfg['from_name']);
+            $mail->addReplyTo($cfg['contact_email'], $cfg['from_name']);
 
             $mail->isHTML(true);
             $mail->Subject = $subject;

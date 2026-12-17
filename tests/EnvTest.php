@@ -15,6 +15,8 @@ final class EnvTest extends TestCase
         'APP_URL' => 'https://shop.test',
         'MAIL_FROM' => 'from@shop.test',
         'MAIL_FROM_NAME' => 'Test Shop',
+        'CONTACT_EMAIL' => 'contact@shop.test',
+        'PRIVACY_EMAIL' => 'privacy@shop.test',
         'MAIL_SMTP_PASS' => 'smtp_pass',
         'MAIL_SECRET_KEY' => 'secret',
     ];
@@ -44,6 +46,8 @@ final class EnvTest extends TestCase
         self::assertSame('test_user', $config['db']['user']);
         self::assertSame('test_pass', $config['db']['pass']);
         self::assertSame('from@shop.test', $config['mail']['from_email']);
+        self::assertSame('contact@shop.test', $config['mail']['contact_email']);
+        self::assertSame('privacy@shop.test', $config['mail']['privacy_email']);
         self::assertSame('secret', $config['mail']['secret_key']);
         self::assertSame('smtp_pass', $config['mail']['smtp_pass']);
         self::assertSame('mailout.one.com', $config['mail']['smtp_host']);

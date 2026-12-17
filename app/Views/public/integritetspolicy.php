@@ -108,7 +108,7 @@
     <p>
         Om du vill använda någon av dina rättigheter är du välkommen att kontakta
         oss på
-        <a href="mailto:info@strangnas-biredskap.se">info@strangnas-biredskap.se</a>.
+        <a href="mailto:<?= Security::e(SiteEmails::privacy()) ?>"><?= Security::e(SiteEmails::privacy()) ?></a>.
         Vi hjälper dig så snart som möjligt.
     </p>
 
@@ -141,7 +141,7 @@
     <h2>Kontakt</h2>
     <p>
         Strängnäs Biredskap AB<br>
-        <a href="mailto:info@strangnas-biredskap.se">info@strangnas-biredskap.se</a>
+        <a href="mailto:<?= Security::e(SiteEmails::privacy()) ?>"><?= Security::e(SiteEmails::privacy()) ?></a>
     </p>
 </div>
 

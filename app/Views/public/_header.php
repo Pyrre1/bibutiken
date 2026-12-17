@@ -36,8 +36,8 @@ $inUpplev    = in_array($active, $upplevPages);
         <span class="site-wordmark__contact">
             <span class="site-wordmark__contact-label">Kontakt</span>
             <a class="site-wordmark__contact-line" href="tel:+46733201066">☎ 0733-20 10 66</a>
-            <a class="site-wordmark__contact-line site-wordmark__contact-email" href="mailto:info@strangnas-biredskap.se">
-                <span class="email-full">✉ info@strangnas-biredskap.se</span>
+            <a class="site-wordmark__contact-line site-wordmark__contact-email" href="mailto:<?= Security::e(SiteEmails::contact()) ?>">
+                <span class="email-full">✉ <?= Security::e(SiteEmails::contact()) ?></span>
                 <span class="email-short">✉ Skicka mejl</span>
             </a>
         </span>
@@ -78,7 +78,7 @@ $inUpplev    = in_array($active, $upplevPages);
     <!-- Info panel (mobile dropdown) -->
     <div class="site-info-panel" id="site-info-panel" hidden>
         <a href="tel:+46733201066">☎ 0733-20 10 66</a>
-        <a href="mailto:info@strangnas-biredskap.se">✉ info@strangnas-biredskap.se</a>
+        <a href="mailto:<?= Security::e(SiteEmails::contact()) ?>">✉ <?= Security::e(SiteEmails::contact()) ?></a>
         <span class="site-info-panel__eu">
             <span>I samarbete med</span>
             <span class="site-wordmark__eu-logos">

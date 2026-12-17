@@ -139,7 +139,7 @@ class PreOrderController
         }
 
         $products     = Product::getActiveProducts();
-        $contactEmail = self::contactEmail();
+        $privacyEmail = SiteEmails::privacy();
 
         require __DIR__ . '/../../Views/public/_header.php';
         require __DIR__ . '/../../Views/public/vinterfoder.php';
@@ -209,14 +209,8 @@ class PreOrderController
             'csrf'       => 'Ogiltig begäran, försök igen.',
             'timing'     => 'Formuläret skickades för snabbt. Vänta några sekunder och försök igen.',
             'rate_limit' => 'Många har skickat formuläret från ditt nätverk den senaste timmen. '
-                . 'Försök igen om en stund, eller mejla oss på ' . self::contactEmail() . '.',
+                . 'Försök igen om en stund, eller mejla oss på ' . SiteEmails::contact() . '.',
         };
-    }
-
-    private static function contactEmail(): string
-    {
-        $config = require __DIR__ . '/../../../config/config.php';
-        return $config['mail']['from_email'];
     }
 
     private static function sendConfirmation(

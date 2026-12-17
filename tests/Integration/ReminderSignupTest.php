@@ -8,6 +8,7 @@ require_once __DIR__ . '/../../app/Core/Database.php';
 require_once __DIR__ . '/../../app/Models/Settings.php';
 require_once __DIR__ . '/../../app/Models/PreOrder.php';
 require_once __DIR__ . '/../../app/Core/Security.php';
+require_once __DIR__ . '/../../app/Core/SiteEmails.php';
 
 /**
  * Reminder sign-up on the closed winter feed page.
@@ -76,7 +77,7 @@ final class ReminderSignupTest extends TestCase
         $page = $this->signUp($overLimitEmail, self::CSRF_TOKEN);
 
         self::assertStringContainsString('från ditt nätverk', $page);
-        self::assertStringContainsString(Security::e($_ENV['MAIL_FROM']), $page);
+        self::assertStringContainsString(Security::e(SiteEmails::contact()), $page);
         self::assertSame(0, $this->countCustomers($overLimitEmail));
     }
 
