@@ -29,4 +29,30 @@ final class OrderMailVarsTest extends TestCase
 
         self::assertSame($vars['varor'], $vars['vara']);
     }
+
+    public function testEveryBuiltPlaceholderIsAllowed(): void
+    {
+        $vars = OrderMailVars::build('Anna', 'Foder × 2 st', 'A-1');
+
+        self::assertEqualsCanonicalizing(array_keys($vars), OrderMailVars::PLACEHOLDERS);
+    }
+
+    public function testAcceptsKnownPlaceholders(): void
+    {
+        $text = "Hej {namn}!\n{varor}\n{vara}\nOrder {ordernr}";
+
+        self::assertSame([], OrderMailVars::unknownPlaceholders($text));
+    }
+
+    public function testRejectsPricePlaceholder(): void
+    {
+        self::assertSame(['{pris}'], OrderMailVars::unknownPlaceholders('Pris: {pris} kr'));
+    }
+
+    public function testRejectsTyposAndListsEachOnce(): void
+    {
+        $text = '{Namn} { namn } {} {Namn} {namn}';
+
+        self::assertSame(['{Namn}', '{ namn }', '{}'], OrderMailVars::unknownPlaceholders($text));
+    }
 }
