@@ -78,6 +78,22 @@
         mot obehörig åtkomst, förlust eller annan otillåten användning.
     </p>
 
+    <h2>Cookies</h2>
+    <p>
+        Webbplatsen använder en enda cookie, en så kallad sessionscookie. Den behövs
+        för att formulären ska fungera säkert: den skyddar mot falska och automatiska
+        formulärinskick (spam).
+    </p>
+    <p>
+        Cookien innehåller bara ett slumpmässigt id, aldrig ditt namn eller din
+        e-postadress. Den raderas när du stänger webbläsaren. Vi använder inga
+        cookies för statistik, marknadsföring eller spårning.
+    </p>
+    <p>
+        Eftersom cookien är nödvändig för att webbplatsen ska fungera behöver vi
+        enligt lagen om elektronisk kommunikation inte be om ditt samtycke till den.
+    </p>
+
     <h2>Dina rättigheter</h2>
     <p>
         Du har rätt att få veta vilka personuppgifter vi har om dig och hur de
