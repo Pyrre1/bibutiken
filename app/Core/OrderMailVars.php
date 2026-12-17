@@ -2,17 +2,19 @@
 
 class OrderMailVars
 {
-    private const ORE_PER_KRONA = 100;
-
-    /** @return array<string, string> placeholder name => plain-text value */
-    public static function build(string $customerName, string $productLines, int $totalOre, string $orderNumber): array
+    /**
+     * No price placeholder on purpose: order prices are estimates, the final
+     * price depends on the wholesale round (decision 2026-11-24).
+     *
+     * @return array<string, string> placeholder name => plain-text value
+     */
+    public static function build(string $customerName, string $productLines, string $orderNumber): array
     {
         return [
             'namn'    => $customerName,
             'varor'   => $productLines,
             // Older saved templates may still use {vara}
             'vara'    => $productLines,
-            'pris'    => number_format($totalOre / self::ORE_PER_KRONA, 2, ',', ' '),
             'ordernr' => $orderNumber,
         ];
     }

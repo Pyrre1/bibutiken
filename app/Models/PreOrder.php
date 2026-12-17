@@ -599,8 +599,7 @@ class PreOrder
 
         $sql = 'SELECT o.id AS order_id, o.order_number, o.info_sent_at,
                         c.id AS customer_id, c.name AS customer_name, c.email AS customer_email,
-                        GROUP_CONCAT(DISTINCT p.name, " × ", i.quantity, " st" ORDER BY p.sort_order SEPARATOR "\n") AS vara,
-                        SUM(i.quantity * i.unit_price_ore) AS total_ore
+                        GROUP_CONCAT(DISTINCT p.name, " × ", i.quantity, " st" ORDER BY p.sort_order SEPARATOR "\n") AS vara
                 FROM pre_orders o
                 JOIN customers c ON c.id = o.customer_id
                 JOIN pre_order_items i ON i.pre_order_id = o.id
@@ -642,8 +641,7 @@ class PreOrder
         $sql = 'SELECT o.id AS order_id, o.order_number,
                         o.info_sent_at, o.paminnelse_sent_at, o.reminders_count,
                         c.id AS customer_id, c.name AS customer_name, c.email AS customer_email,
-                        GROUP_CONCAT(DISTINCT p.name, " × ", i.quantity, " st" ORDER BY p.sort_order SEPARATOR "\n") AS vara,
-                       SUM(i.quantity * i.unit_price_ore) AS total_ore
+                        GROUP_CONCAT(DISTINCT p.name, " × ", i.quantity, " st" ORDER BY p.sort_order SEPARATOR "\n") AS vara
                 FROM pre_orders o
                 JOIN customers c ON c.id = o.customer_id
                 JOIN pre_order_items i ON i.pre_order_id = o.id

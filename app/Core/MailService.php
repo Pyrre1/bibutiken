@@ -23,7 +23,7 @@ class MailService
      * @param string      $subject
      * @param string      $bodyHtml
      * @param string      $bodyPlain
-     * @param array       $vars         Substitution vars: ['namn' => '...', 'vara' => '...', 'pris' => '...']
+     * @param array       $vars         Substitution vars: ['namn' => '...', 'varor' => '...']
      * @param string|null $role         Role this mail targets (for unsubscribe link + log)
      * @param int|null    $customerId
      * @param int|null    $orderId

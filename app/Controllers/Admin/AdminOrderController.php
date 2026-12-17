@@ -91,7 +91,6 @@ class AdminOrderController
                         $preview = [
                             'namn'  => $first['customer_name'],
                             'vara'  => $first['vara'],
-                            'pris'  => number_format($first['total_ore'] / 100, 2, ',', ' '),
                             'ordernr' => $first['order_number'] ?? '',
                         ];
                     }
@@ -118,7 +117,6 @@ class AdminOrderController
                             $vars = OrderMailVars::build(
                                 $r['customer_name'],
                                 $r['vara'],
-                                (int) $r['total_ore'],
                                 $r['order_number'] ?? ''
                             );
                             $bodyHtml = str_replace('{varor}', $varaHtml, nl2br(htmlspecialchars($body)));
@@ -170,7 +168,6 @@ class AdminOrderController
                             $vars = OrderMailVars::build(
                                 $r['customer_name'],
                                 $r['vara'],
-                                (int) $r['total_ore'],
                                 $r['order_number'] ?? ''
                             );
                             $bodyHtml = str_replace('{varor}', $varaHtml, nl2br(htmlspecialchars($body)));

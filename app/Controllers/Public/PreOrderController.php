@@ -234,13 +234,10 @@ class PreOrderController
         if (in_array('ingen_mejl', $roles, true)) return;
 
         // Build {varor} — product list lines
-        $lines    = [];
-        $totalOre = 0;
+        $lines = [];
         foreach ($orderItems as $item) {
-            $name      = $activeProducts[$item['product_id']]['name'] ?? 'Okänd produkt';
-            $lineTotal = $item['quantity'] * $item['unit_price_ore'];
-            $totalOre += $lineTotal;
-            $lines[]   = sprintf('%s × %d st', $name, $item['quantity']);
+            $name    = $activeProducts[$item['product_id']]['name'] ?? 'Okänd produkt';
+            $lines[] = sprintf('%s × %d st', $name, $item['quantity']);
         }
         $varaPlain = implode("\n", $lines);
         $varaHtml  = implode('<br>', array_map('htmlspecialchars', $lines));
@@ -263,7 +260,6 @@ class PreOrderController
         $vars = OrderMailVars::build(
             $customerName,
             $varaPlain,
-            $totalOre,
             $order['order_number'] ?? ''
         );
 

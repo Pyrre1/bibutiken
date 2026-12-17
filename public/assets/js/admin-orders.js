@@ -212,7 +212,6 @@ document.addEventListener('DOMContentLoaded', function () {
             const s = [subject, body][i]
               .replaceAll('{namn}', data.preview.namn)
               .replaceAll('{varor}', data.preview.vara)
-              .replaceAll('{pris}', data.preview.pris)
               .replaceAll('{ordernr}', data.preview.ordernr ?? '');
             if (i === 0) subject = s; else body = s;
           });
