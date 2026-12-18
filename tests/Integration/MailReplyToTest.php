@@ -54,7 +54,7 @@ final class MailReplyToTest extends TestCase
         $headers = $this->fetchHeaders($message['ID']);
         $this->deleteMessage($message['ID']);
 
-        $expectedToken = hash_hmac('sha256', $customerId . self::ROLE, getenv('MAIL_SECRET_KEY'));
+        $expectedToken = UnsubscribeToken::sign($customerId, self::ROLE, getenv('MAIL_SECRET_KEY'));
         $expectedUrl = rtrim(getenv('APP_URL'), '/') . '/avregistrera/direkt?id=' . $customerId
             . '&roll=' . self::ROLE . '&token=' . $expectedToken;
         self::assertSame(['<' . $expectedUrl . '>'], $headers['List-Unsubscribe']);

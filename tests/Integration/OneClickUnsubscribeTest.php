@@ -70,7 +70,7 @@ final class OneClickUnsubscribeTest extends TestCase
         return [
             'id'    => (string) $this->customerId,
             'roll'  => self::ROLE,
-            'token' => hash_hmac('sha256', $this->customerId . self::ROLE, $secretKey),
+            'token' => UnsubscribeToken::sign($this->customerId, self::ROLE, $secretKey),
         ];
     }
 

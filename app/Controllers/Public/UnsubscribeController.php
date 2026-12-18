@@ -1,5 +1,6 @@
 <?php
 
+require_once __DIR__ . '/../../Core/UnsubscribeToken.php';
 require_once __DIR__ . '/../../Models/Customer.php';
 
 /**
@@ -85,9 +86,8 @@ class UnsubscribeController
             return 'Ogiltig roll.';
         }
 
-        $config   = require __DIR__ . '/../../../config/config.php';
-        $expected = hash_hmac('sha256', $customerId . $role, $config['mail']['secret_key']);
-        if (!hash_equals($expected, $token)) {
+        $config = require __DIR__ . '/../../../config/config.php';
+        if (!UnsubscribeToken::isValid($customerId, $role, $token, $config['mail']['secret_key'])) {
             return 'Ogiltig eller utgången länk.';
         }
 

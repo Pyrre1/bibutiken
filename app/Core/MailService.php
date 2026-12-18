@@ -5,6 +5,7 @@ use PHPMailer\PHPMailer\SMTP;
 use PHPMailer\PHPMailer\Exception as MailerException;
 
 require_once __DIR__ . '/ErrorSummary.php';
+require_once __DIR__ . '/UnsubscribeToken.php';
 
 class MailService
 {
@@ -133,7 +134,7 @@ class MailService
 
     private function unsubscribeUrl(int $customerId, string $role, string $path = self::UNSUBSCRIBE_PATH): string
     {
-        $token = hash_hmac('sha256', $customerId . $role, $this->config['mail']['secret_key']);
+        $token = UnsubscribeToken::sign($customerId, $role, $this->config['mail']['secret_key']);
         $base  = rtrim($_ENV['APP_URL'], '/');
         return $base . $path . '?id=' . $customerId . '&roll=' . urlencode($role) . '&token=' . $token;
     }
