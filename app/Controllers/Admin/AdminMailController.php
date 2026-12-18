@@ -12,6 +12,9 @@ class AdminMailController
         $pdo     = Database::getConnection();
         $message = null;
         $error   = null;
+        // Typed values of a save that failed validation, so the view can refill that form.
+        // Never set on a failed CSRF check: a forged POST must not pre-fill a template.
+        $failedTemplate = null;
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!Security::validateCsrf($_POST['csrf_token'] ?? null)) {
@@ -33,6 +36,16 @@ class AdminMailController
                         $error = 'Mallen sparades inte. Okänd variabel: '
                             . implode(', ', $unknownPlaceholders)
                             . '. Tillåtna: {namn}, {varor}, {ordernr}.';
+                    }
+
+                    if ($error !== null) {
+                        $failedTemplate = [
+                            'id'       => $id,
+                            'namn'     => $namn,
+                            'amne'     => $amne,
+                            'brodtext' => $brodtext,
+                            'roll'     => $roll,
+                        ];
                     } elseif ($id > 0) {
                         $stmt = $pdo->prepare(
                             'UPDATE mail_templates

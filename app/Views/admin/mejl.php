@@ -37,7 +37,12 @@
         </h2>
 
         <?php foreach ($group as $t): ?>
-            <details class="mail-template-card" id="tmpl-<?= $t['id'] ?>">
+            <?php
+            // After a failed save, show what the owner typed, not the stored row.
+            $isFailed = $failedTemplate !== null && $failedTemplate['id'] === (int)$t['id'];
+            $form     = $isFailed ? $failedTemplate : $t;
+            ?>
+            <details class="mail-template-card" id="tmpl-<?= $t['id'] ?>"<?= $isFailed ? ' open' : '' ?>>
                 <summary class="mail-template-summary">
                     <span class="tmpl-name"><?= Security::e($t['namn']) ?></span>
                     <span class="tmpl-meta muted" style="font-size:.85em">
@@ -52,14 +57,14 @@
 
                     <label class="modal-label" for="namn-<?= $t['id'] ?>">Mallnamn</label>
                     <input type="text" id="namn-<?= $t['id'] ?>" name="namn"
-                          value="<?= Security::e($t['namn']) ?>" required
+                          value="<?= Security::e($form['namn']) ?>" required
                           class="modal-subject-input">
 
                     <label class="modal-label" for="roll-<?= $t['id'] ?>">Roll</label>
                     <select id="roll-<?= $t['id'] ?>" name="roll" class="modal-subject-input">
                         <?php foreach ($allRoles as $r): ?>
                             <option value="<?= Security::e($r) ?>"
-                                <?= $r === $t['roll'] ? 'selected' : '' ?>>
+                                <?= $r === $form['roll'] ? 'selected' : '' ?>>
                                 <?= Security::e($r) ?>
                             </option>
                         <?php endforeach; ?>
@@ -67,7 +72,7 @@
 
                     <label class="modal-label" for="amne-<?= $t['id'] ?>">Ämnesrad</label>
                     <input type="text" id="amne-<?= $t['id'] ?>" name="amne"
-                          value="<?= Security::e($t['amne']) ?>" required
+                          value="<?= Security::e($form['amne']) ?>" required
                           class="modal-subject-input">
 
                     <label class="modal-label" for="brodtext-<?= $t['id'] ?>">
@@ -84,7 +89,7 @@
                     </div>
                     <textarea id="brodtext-<?= $t['id'] ?>" name="brodtext"
                               rows="10" required
-                              class="modal-textarea"><?= Security::e($t['brodtext']) ?></textarea>
+                              class="modal-textarea"><?= Security::e($form['brodtext']) ?></textarea>
 
                     <div class="form-submit-row" style="justify-content:space-between;align-items:center">
                         <button type="submit">Spara ändringar</button>
@@ -101,7 +106,8 @@
 <?php endif; ?>
 
 <!-- New template -->
-<details class="mail-template-card" id="tmpl-new" style="margin-top:var(--space-6)">
+<?php $newFailed = $failedTemplate !== null && $failedTemplate['id'] === 0; ?>
+<details class="mail-template-card" id="tmpl-new" style="margin-top:var(--space-6)"<?= $newFailed ? ' open' : '' ?>>
     <summary class="mail-template-summary">
         <span class="tmpl-name">+ Ny mall</span>
     </summary>
@@ -113,17 +119,22 @@
 
         <label class="modal-label" for="namn-new">Mallnamn</label>
         <input type="text" id="namn-new" name="namn" required class="modal-subject-input"
+              value="<?= $newFailed ? Security::e($failedTemplate['namn']) : '' ?>"
               placeholder="T.ex. Orderbekräftelse">
 
         <label class="modal-label" for="roll-new">Roll</label>
         <select id="roll-new" name="roll" class="modal-subject-input">
             <?php foreach ($allRoles as $r): ?>
-                <option value="<?= Security::e($r) ?>"><?= Security::e($r) ?></option>
+                <option value="<?= Security::e($r) ?>"
+                <?= $newFailed && $r === $failedTemplate['roll'] ? 'selected' : '' ?>>
+                <?= Security::e($r) ?>
+            </option>
             <?php endforeach; ?>
         </select>
 
         <label class="modal-label" for="amne-new">Ämnesrad</label>
         <input type="text" id="amne-new" name="amne" required class="modal-subject-input"
+              value="<?= $newFailed ? Security::e($failedTemplate['amne']) : '' ?>"
               placeholder="T.ex. Din beställning hos Strängnäs Biredskap">
 
         <label class="modal-label" for="brodtext-new">
@@ -140,7 +151,7 @@
         </div>
         <textarea id="brodtext-new" name="brodtext" rows="10" required
                   class="modal-textarea"
-                  placeholder="Hej {namn}, ..."></textarea>
+                  placeholder="Hej {namn}, ..."><?= $newFailed ? Security::e($failedTemplate['brodtext']) : '' ?></textarea>
 
         <div class="form-submit-row">
             <button type="submit">Skapa mall</button>
