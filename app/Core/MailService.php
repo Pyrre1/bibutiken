@@ -135,8 +135,7 @@ class MailService
     private function unsubscribeUrl(int $customerId, string $role, string $path = self::UNSUBSCRIBE_PATH): string
     {
         $token = UnsubscribeToken::sign($customerId, $role, $this->config['mail']['secret_key']);
-        $base  = rtrim($_ENV['APP_URL'], '/');
-        return $base . $path . '?id=' . $customerId . '&roll=' . urlencode($role) . '&token=' . $token;
+        return $this->config['app']['url'] . $path . '?id=' . $customerId . '&roll=' . urlencode($role) . '&token=' . $token;
     }
 
     /**

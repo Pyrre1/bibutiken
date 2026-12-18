@@ -1,5 +1,9 @@
 <?php
 return [
+    'app' => [
+        'url' => rtrim($_ENV['APP_URL'], '/'),
+    ],
+
     'db' => [
         'host' => $_ENV['DB_HOST'],
         'name' => $_ENV['DB_NAME'],

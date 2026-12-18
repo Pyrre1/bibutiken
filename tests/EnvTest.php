@@ -1,6 +1,9 @@
 <?php
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+
+require_once __DIR__ . '/../app/Core/Env.php';
 
 // Regression for finding 1: on one.com there are no server env vars, only .env.
 // Runs in a child process with an empty environment, because the test runner itself
@@ -41,6 +44,7 @@ final class EnvTest extends TestCase
 
         $config = $this->loadConfigInCleanProcess();
 
+        self::assertSame('https://shop.test', $config['app']['url']);
         self::assertSame('db.test', $config['db']['host']);
         self::assertSame('test_db', $config['db']['name']);
         self::assertSame('test_user', $config['db']['user']);
@@ -62,6 +66,53 @@ final class EnvTest extends TestCase
 
         $this->expectExceptionMessageMatches('/DB_HOST is missing/');
         $this->loadConfigInCleanProcess();
+    }
+
+    // Regression for finding 21: a non-HTTPS APP_URL breaks RFC 8058 one-click
+    // unsubscribe in every sent mail, so loading must stop.
+    public function testFailsLoudlyWhenAppUrlIsNotHttps(): void
+    {
+        $this->writeDotenv(['APP_URL' => 'http://shop.test'] + self::DOTENV_VALUES);
+
+        $this->expectExceptionMessageMatches('/APP_URL must/');
+        $this->loadConfigInCleanProcess();
+    }
+
+    #[DataProvider('acceptedAppUrls')]
+    public function testAcceptsHttpsAndLocalhostAppUrl(string $url): void
+    {
+        $this->expectNotToPerformAssertions();
+        Env::assertValidAppUrl($url);
+    }
+
+    public static function acceptedAppUrls(): array
+    {
+        return [
+            'https' => ['https://shop.test'],
+            'https trailing slash' => ['https://shop.test/'],
+            'localhost with port' => ['http://localhost:8082'],
+            'loopback ip' => ['http://127.0.0.1'],
+        ];
+    }
+
+    #[DataProvider('rejectedAppUrls')]
+    public function testRejectsOtherAppUrl(string $url): void
+    {
+        $this->expectException(RuntimeException::class);
+        Env::assertValidAppUrl($url);
+    }
+
+    public static function rejectedAppUrls(): array
+    {
+        return [
+            'http live domain' => ['http://shop.test'],
+            'localhost prefix on other host' => ['http://localhost.evil.test'],
+            'localhost as userinfo' => ['http://localhost@evil.test'],
+            'other scheme' => ['ftp://shop.test'],
+            'no scheme' => ['shop.test'],
+            'https without host' => ['https://'],
+            'empty' => [''],
+        ];
     }
 
     private function writeDotenv(array $values): void
