@@ -39,6 +39,41 @@ class UnsubscribeController
         self::showConfirmation();
     }
 
+    /**
+     * RFC 8058 one-click unsubscribe, POSTed by the mail client from the
+     * List-Unsubscribe header. No CSRF check: the client has no session, and the
+     * HMAC link token already proves the request comes from our mail.
+     * Parameters are in the query string; the body only says List-Unsubscribe=One-Click.
+     */
+    public static function oneClick(): void
+    {
+        header('Content-Type: text/plain; charset=utf-8');
+
+        // GET must never unsubscribe: scanners and previews follow links
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            http_response_code(405);
+            header('Allow: POST');
+            echo 'Endast POST.';
+            return;
+        }
+
+        $customerId = isset($_GET['id']) ? (int) $_GET['id'] : 0;
+        $role       = isset($_GET['roll']) ? trim((string) $_GET['roll']) : '';
+        $token      = isset($_GET['token']) ? trim((string) $_GET['token']) : '';
+
+        $linkError = self::linkError($customerId, $role, $token);
+        if ($linkError !== null) {
+            http_response_code(400);
+            echo $linkError;
+            return;
+        }
+
+        // Already removed or never had the role: same answer (no info leakage)
+        Customer::removeRole($customerId, $role);
+        http_response_code(200);
+        echo 'Du är avregistrerad.';
+    }
+
     private static function linkError(int $customerId, string $role, string $token): ?string
     {
         if ($customerId <= 0 || $role === '' || $token === '') {

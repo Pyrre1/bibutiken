@@ -8,6 +8,9 @@ require_once __DIR__ . '/ErrorSummary.php';
 
 class MailService
 {
+    private const UNSUBSCRIBE_PATH = '/avregistrera';
+    private const ONE_CLICK_UNSUBSCRIBE_PATH = '/avregistrera/direkt';
+
     private array $config;
 
     public function __construct()
@@ -79,6 +82,9 @@ class MailService
             $mail->setFrom($cfg['from_email'], $cfg['from_name']);
             $mail->addAddress($toEmail, $toName);
             $mail->addReplyTo($cfg['contact_email'], $cfg['from_name']);
+            if ($role !== null && $customerId !== null) {
+                $this->addOneClickUnsubscribeHeaders($mail, $customerId, $role);
+            }
 
             $mail->isHTML(true);
             $mail->Subject = $subject;
@@ -125,11 +131,23 @@ class MailService
     // Unsubscribe footer
     // ─────────────────────────────────────────────
 
-    private function unsubscribeUrl(int $customerId, string $role): string
+    private function unsubscribeUrl(int $customerId, string $role, string $path = self::UNSUBSCRIBE_PATH): string
     {
         $token = hash_hmac('sha256', $customerId . $role, $this->config['mail']['secret_key']);
         $base  = rtrim($_ENV['APP_URL'], '/');
-        return $base . '/avregistrera?id=' . $customerId . '&roll=' . urlencode($role) . '&token=' . $token;
+        return $base . $path . '?id=' . $customerId . '&roll=' . urlencode($role) . '&token=' . $token;
+    }
+
+    /**
+     * RFC 8058: lets Gmail/Outlook show their own unsubscribe button, which POSTs
+     * "List-Unsubscribe=One-Click" to the URL. Mailbox providers also rank bulk
+     * mail without these headers lower.
+     */
+    private function addOneClickUnsubscribeHeaders(PHPMailer $mail, int $customerId, string $role): void
+    {
+        $url = $this->unsubscribeUrl($customerId, $role, self::ONE_CLICK_UNSUBSCRIBE_PATH);
+        $mail->addCustomHeader('List-Unsubscribe', '<' . $url . '>');
+        $mail->addCustomHeader('List-Unsubscribe-Post', 'List-Unsubscribe=One-Click');
     }
 
     private function buildFooterPlain(int $customerId, string $role): string

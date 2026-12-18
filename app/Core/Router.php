@@ -11,6 +11,7 @@ class Router
         '/upplev'                    => [BeehouseController::class,           'index'],
         '/integritetspolicy'         => [PrivacyController::class,            'index'],
         '/avregistrera'              => [UnsubscribeController::class,        'index'],
+        '/avregistrera/direkt'       => [UnsubscribeController::class,        'oneClick'],
         '/admin'                     => [DashboardController::class,          'index'],
         '/admin/'                    => [DashboardController::class,          'index'],
         '/admin/login'               => [LoginController::class,              'index'],

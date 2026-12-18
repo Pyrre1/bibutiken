@@ -6,8 +6,8 @@ require_once __DIR__ . '/../../app/Core/Database.php';
 require_once __DIR__ . '/../../app/Core/MailService.php';
 
 /**
- * Sends one mail to the local Mailpit and reads it back through Mailpit's API.
- * Needs the bibdev stack. The mail_log row is rolled back, the Mailpit message deleted.
+ * Sends mail to the local Mailpit and reads it back through Mailpit's API.
+ * Needs the bibdev stack. DB rows are rolled back, Mailpit messages deleted.
  */
 final class MailReplyToTest extends TestCase
 {
@@ -15,6 +15,7 @@ final class MailReplyToTest extends TestCase
     private const MAILPIT_HOST = 'mailpit';
     private const MAILPIT_API_PORT = 8025;
     private const TEST_RECIPIENT = 'reply-to-test@example.invalid';
+    private const ROLE = 'vinterfoder';
 
     protected function setUp(): void
     {
@@ -41,6 +42,52 @@ final class MailReplyToTest extends TestCase
 
         self::assertSame(getenv('CONTACT_EMAIL'), $message['ReplyTo'][0]['Address']);
         self::assertSame(getenv('MAIL_FROM'), $message['From']['Address']);
+    }
+
+    /** RFC 8058: without both headers Gmail/Outlook show no unsubscribe button. */
+    public function testRoleMailHasOneClickUnsubscribeHeaders(): void
+    {
+        $customerId = $this->insertCustomer();
+        (new MailService())->send(self::TEST_RECIPIENT, 'Test', 'Header test', '<p>Hej</p>', 'Hej', [], self::ROLE, $customerId);
+
+        $message = $this->fetchOnlyMessageTo(self::TEST_RECIPIENT);
+        $headers = $this->fetchHeaders($message['ID']);
+        $this->deleteMessage($message['ID']);
+
+        $expectedToken = hash_hmac('sha256', $customerId . self::ROLE, getenv('MAIL_SECRET_KEY'));
+        $expectedUrl = rtrim(getenv('APP_URL'), '/') . '/avregistrera/direkt?id=' . $customerId
+            . '&roll=' . self::ROLE . '&token=' . $expectedToken;
+        self::assertSame(['<' . $expectedUrl . '>'], $headers['List-Unsubscribe']);
+        self::assertSame(['List-Unsubscribe=One-Click'], $headers['List-Unsubscribe-Post']);
+    }
+
+    /** Order-less, role-less mail has no unsubscribe target. */
+    public function testMailWithoutRoleHasNoUnsubscribeHeader(): void
+    {
+        (new MailService())->send(self::TEST_RECIPIENT, 'Test', 'No role', '<p>Hej</p>', 'Hej');
+
+        $message = $this->fetchOnlyMessageTo(self::TEST_RECIPIENT);
+        $headers = $this->fetchHeaders($message['ID']);
+        $this->deleteMessage($message['ID']);
+
+        self::assertArrayNotHasKey('List-Unsubscribe', $headers);
+    }
+
+    private function insertCustomer(): int
+    {
+        $pdo = Database::getConnection();
+        $pdo->prepare('INSERT INTO customers (name, email) VALUES (?, ?)')->execute(['Test', self::TEST_RECIPIENT]);
+        return (int) $pdo->lastInsertId();
+    }
+
+    /** @return array<string, list<string>> */
+    private function fetchHeaders(string $messageId): array
+    {
+        return json_decode(
+            (string) file_get_contents($this->mailpitApiUrl('/message/' . $messageId . '/headers')),
+            true,
+            flags: JSON_THROW_ON_ERROR
+        );
     }
 
     private function fetchOnlyMessageTo(string $recipient): array
