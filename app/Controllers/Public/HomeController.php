@@ -20,8 +20,7 @@ class HomeController
 
         $today = new DateTime();
 
-        [$thisYear, $thisWeek] = DateHelper::resolveWeekYear($today);
-        [$nextYear, $nextWeek] = DateHelper::resolveWeekYear((clone $today)->modify('+7 days'));
+        [[$thisYear, $thisWeek], [$nextYear, $nextWeek]] = DateHelper::thisAndNextWeek($today);
 
         $thisWeekDates = DateHelper::getWeekDates($today);
         $nextWeekDates = DateHelper::getWeekDates((clone $today)->modify('+7 days'));

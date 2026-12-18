@@ -6,12 +6,15 @@ class HoursController
     {
         require_once __DIR__ . '/../../Models/HoursPlan.php';
         require_once __DIR__ . '/../../Core/HoursResolver.php';
+        require_once __DIR__ . '/../../Core/DateHelper.php';
 
         Auth::requireLogin();
 
         HoursPlan::pruneExpiredWeekSpecific();
 
         $dayNames = [1=>'Måndag',2=>'Tisdag',3=>'Onsdag',4=>'Torsdag',5=>'Fredag',6=>'Lördag',7=>'Söndag'];
+
+        [[$currentYear, $currentWeek], [$nextYear, $nextWeek]] = DateHelper::thisAndNextWeek(new DateTime());
 
         $mode      = $_GET['mode'] ?? 'view';
         $editId    = $_GET['id'] ?? null;
@@ -175,10 +178,7 @@ class HoursController
 
         if (!$skipReload) {
             if ($mode === 'view') {
-                $activePlan  = HoursResolver::resolveForWeek((int) date('W'), (int) date('Y'));
-                $nextWeek    = (int) date('W') + 1;
-                $nextYear    = (int) date('Y');
-                if ($nextWeek > 52) { $nextWeek = 1; $nextYear++; }
+                $activePlan  = HoursResolver::resolveForWeek($currentWeek, $currentYear);
                 $nextWeekPlan = HoursResolver::resolveForWeek($nextWeek, $nextYear);
                 $nextDiffers  = $activePlan && $nextWeekPlan && ($nextWeekPlan['id'] !== $activePlan['id'] || $nextWeekPlan['type'] !== $activePlan['type']);
                 $previewNext  = isset($_GET['preview']) && $_GET['preview'] === 'next';
@@ -193,10 +193,7 @@ class HoursController
                     if ($existingCount >= 3) {
                         $error      = $error ?? 'Max antal periodplaner (3) är uppnått. Ta bort en innan du lägger till en ny.';
                         $mode       = 'view';
-                        $activePlan = HoursResolver::resolveForWeek((int) date('W'), (int) date('Y'));
-                        $nextWeek   = (int) date('W') + 1;
-                        $nextYear   = (int) date('Y');
-                        if ($nextWeek > 52) { $nextWeek = 1; $nextYear++; }
+                        $activePlan = HoursResolver::resolveForWeek($currentWeek, $currentYear);
                         $nextWeekPlan = HoursResolver::resolveForWeek($nextWeek, $nextYear);
                         $nextDiffers  = $activePlan && $nextWeekPlan && ($nextWeekPlan['id'] !== $activePlan['id'] || $nextWeekPlan['type'] !== $activePlan['type']);
                         $previewNext  = isset($_GET['preview']) && $_GET['preview'] === 'next';
@@ -211,8 +208,8 @@ class HoursController
             } elseif ($mode === 'week') {
                 if ($editId === 'new') {
                     $plan                = HoursPlan::blankPlan('week_specific');
-                    $plan['week_number'] = (int) date('W');
-                    $plan['year']        = (int) date('Y');
+                    $plan['week_number'] = $currentWeek;
+                    $plan['year']        = $currentYear;
                 } elseif ($editId) {
                     $plan = HoursPlan::getById((int) $editId);
                 }

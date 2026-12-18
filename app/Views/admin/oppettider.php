@@ -90,10 +90,10 @@
                 <?php if ($mode === 'week'): ?>
                     <div class="week-year-row">
                     <label>Vecka
-                        <input type="number" name="week_number" min="1" max="53" value="<?= (int) ($plan['week_number'] ?? date('W')) ?>">
+                        <input type="number" name="week_number" min="1" max="53" value="<?= (int) ($plan['week_number'] ?? $currentWeek) ?>">
                     </label>
                     <label>År
-                        <input type="number" name="week_year" min="2024" value="<?= (int) ($plan['year'] ?? date('Y')) ?>">
+                        <input type="number" name="week_year" min="2024" value="<?= (int) ($plan['year'] ?? $currentYear) ?>">
                     </label>
                     </div>
                 <?php endif; ?>
@@ -223,7 +223,7 @@
     </div>
 
     <div class="col-right">
-        <p class="current-week-indicator">Nuvarande vecka: <?= (int) date('W') ?>, <?= (int) date('Y') ?></p>
+        <p class="current-week-indicator">Nuvarande vecka: <?= (int) $currentWeek ?>, <?= (int) $currentYear ?></p>
         <section class="week-specific-list">
             <h2>Veckospecifika planer</h2>
             <?php if (empty($weekSpecificPlans)): ?>

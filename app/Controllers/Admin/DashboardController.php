@@ -9,17 +9,14 @@ class DashboardController
         require_once __DIR__ . '/../../Models/HoursPlan.php';
         require_once __DIR__ . '/../../Models/Settings.php';
         require_once __DIR__ . '/../../Core/HoursResolver.php';
+        require_once __DIR__ . '/../../Core/DateHelper.php';
 
         Auth::requireLogin();
 
         $previousLoginAt = $_SESSION['previous_login_at'] ?? null;
         $stats = Dashboard::getDashboardStats($previousLoginAt);
 
-        $thisWeekNum = (int) date('W');
-        $thisYear    = (int) date('Y');
-        $nextWeekNum = $thisWeekNum + 1;
-        $nextYear    = $thisYear;
-        if ($nextWeekNum > 52) { $nextWeekNum = 1; $nextYear++; }
+        [[$thisYear, $thisWeekNum], [$nextYear, $nextWeekNum]] = DateHelper::thisAndNextWeek(new DateTime());
 
         $thisWeekPlan    = HoursResolver::resolveForWeek($thisWeekNum, $thisYear);
         $nextWeekPlan    = HoursResolver::resolveForWeek($nextWeekNum, $nextYear);
