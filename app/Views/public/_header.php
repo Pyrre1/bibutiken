@@ -1,5 +1,8 @@
 <?php
-/** Expects $pageTitle and $activePage to be set before including. */
+/**
+ * Expects $activePage to be set before including.
+ * $pageTitle is optional: the page name only, the site name is appended here (the home page leaves it out).
+ */
 
 $butikPages  = ['biprodukter', 'preorder', 'butik'];
 $upplevPages = ['bihuset', 'upplev'];
@@ -12,7 +15,7 @@ $inUpplev    = in_array($active, $upplevPages);
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title><?= Security::e($pageTitle ?? 'Bibutiken') ?></title>
+    <title><?= Security::e(isset($pageTitle) ? $pageTitle . ' - Bibutiken' : 'Bibutiken') ?></title>
     <link rel="stylesheet" href="/assets/css/fonts.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/assets/css/shared.css">

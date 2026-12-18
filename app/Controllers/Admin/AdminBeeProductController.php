@@ -70,7 +70,7 @@ class AdminBeeProductController
 
         $products     = BeeProduct::getAllAdmin();
         $types        = BeeProduct::getAllTypes();
-        $pageTitle    = 'Egna produkter - Admin';
+        $pageTitle    = 'Egna produkter';
         $activePage   = 'local';
         $extraStyles  = ['/assets/css/admin-local-products.css'];
         $extraScripts = ['/assets/js/admin-local-products.js'];

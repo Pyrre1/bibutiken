@@ -18,7 +18,7 @@ class PreOrderController
         require_once __DIR__ . '/../../Core/OrderMailVars.php';
         require_once __DIR__ . '/../../Core/ErrorSummary.php';
 
-        $pageTitle    = 'Förbeställning - Bibutiken';
+        $pageTitle    = 'Förbeställning';
         $activePage   = 'preorder';
         $extraStyles  = ['/assets/css/preorder.css'];
         $extraScripts = ['/assets/js/preorder.js'];

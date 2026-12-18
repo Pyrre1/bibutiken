@@ -247,7 +247,7 @@ class AdminOrderController
             $mailTemplates[$t['namn']] = $t;
         }
 
-        $pageTitle    = 'Beställningar - Admin';
+        $pageTitle    = 'Beställningar';
         $activePage   = 'orders';
         $extraScripts = ['/assets/js/admin-orders.js'];
         $extraStyles  = ['/assets/css/admin-orders.css', '/assets/css/admin-modal.css'];

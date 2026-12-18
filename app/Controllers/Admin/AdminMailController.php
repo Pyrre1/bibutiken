@@ -73,7 +73,7 @@ class AdminMailController
         $allRoles      = array_unique(array_merge($knownRoles, $existingRoles));
         sort($allRoles);
 
-        $pageTitle    = 'Mejlmallar - Admin';
+        $pageTitle    = 'Mejlmallar';
         $activePage   = 'mail';
         $extraStyles  = ['/assets/css/admin-modal.css'];
         $extraScripts = ['/assets/js/admin-mail.js'];

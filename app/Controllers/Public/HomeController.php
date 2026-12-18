@@ -29,7 +29,6 @@ class HomeController
         $thisWeekPlan = HoursResolver::resolveForWeek($thisWeek, $thisYear);
         $nextWeekPlan = HoursResolver::resolveForWeek($nextWeek, $nextYear);
 
-        $pageTitle = 'Bibutiken';
         $activePage = 'home';
         $extraStyles = ['/assets/css/home.css'];
 

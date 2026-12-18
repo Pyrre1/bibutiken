@@ -97,12 +97,14 @@ class UnsubscribeController
     private static function showConfirmForm(int $customerId, string $role, string $token): void
     {
         http_response_code(200);
+        $pageTitle = 'Avregistrera dig';
         require __DIR__ . '/../../Views/public/avregistrera.php';
     }
 
     private static function showConfirmation(): void
     {
         http_response_code(200);
+        $pageTitle = 'Avregistrerad';
         require __DIR__ . '/../../Views/public/avregistrerad.php';
     }
 
@@ -110,6 +112,7 @@ class UnsubscribeController
     {
         http_response_code(400);
         $errorMessage = $message;
+        $pageTitle = 'Något gick fel';
         require __DIR__ . '/../../Views/public/avregistrerad_fel.php';
     }
 }

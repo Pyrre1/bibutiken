@@ -43,6 +43,14 @@ final class UnsubscribeTest extends TestCase
         self::assertTrue($this->hasRole());
     }
 
+    /** The unsubscribe views set no title, so the tab showed only the site name. */
+    public function testConfirmPageHasOwnTitle(): void
+    {
+        $page = $this->request('GET', $this->linkParams());
+
+        self::assertStringContainsString('<title>Avregistrera dig - Bibutiken</title>', $page);
+    }
+
     public function testPostWithValidCsrfRemovesRole(): void
     {
         $this->request('POST', $this->linkParams() + ['csrf_token' => self::CSRF_TOKEN]);

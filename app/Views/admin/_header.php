@@ -1,10 +1,10 @@
-<?php /** Expects $pageTitle to be set before including. */ ?>
+<?php /** Expects $pageTitle (page name only; the suffix is appended here) to be set before including. */ ?>
 <!DOCTYPE html>
 <html lang="sv">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title><?= Security::e($pageTitle ?? 'Admin') ?> - Bibutiken Admin</title>
+    <title><?= Security::e($pageTitle) ?> - Bibutiken Admin</title>
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/assets/css/shared.css">
     <link rel="stylesheet" href="/assets/css/admin.css">

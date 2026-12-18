@@ -4,7 +4,7 @@ class PrivacyController
 {
     public static function index(): void
     {
-        $title = 'Integritetspolicy';
+        $pageTitle = 'Integritetspolicy';
         require __DIR__ . '/../../Views/public/_header.php';
         require __DIR__ . '/../../Views/public/integritetspolicy.php';
         require __DIR__ . '/../../Views/public/_footer.php';

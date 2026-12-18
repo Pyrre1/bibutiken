@@ -48,6 +48,12 @@ final class PublicHeaderTest extends TestCase
         self::assertStringNotContainsString((string) getenv('MAIL_FROM'), $page);
     }
 
+    /** PrivacyController set $title, but the header reads $pageTitle. */
+    public function testPrivacyPageHasOwnTitle(): void
+    {
+        self::assertStringContainsString('<title>Integritetspolicy - Bibutiken</title>', $this->renderPrivacyPage());
+    }
+
     private function renderPrivacyPage(): string
     {
         $_SERVER['REQUEST_METHOD'] = 'GET';
