@@ -86,13 +86,61 @@ final class MailTemplateFormTest extends TestCase
         self::assertStringNotContainsString(Security::e(self::TYPED_BODY), $page);
     }
 
-    private function insertTemplate(): int
+    public function testUnknownRoleIsRefused(): void
+    {
+        $page = $this->post($this->newTemplateParams('okand-roll-mailtemplateformtest'));
+
+        self::assertStringContainsString('Okänd roll.', $page);
+        self::assertSame(0, $this->countTemplatesWithSubject(self::TYPED_SUBJECT));
+    }
+
+    public function testKnownRoleNotYetInDatabaseIsSaved(): void
+    {
+        $page = $this->post($this->newTemplateParams('generell'));
+
+        self::assertStringContainsString('Mall skapad.', $page);
+        self::assertSame(1, $this->countTemplatesWithSubject(self::TYPED_SUBJECT));
+    }
+
+    /** A role already stored stays valid, so editing such a template does not force a role change. */
+    public function testRoleAlreadyInDatabaseIsSaved(): void
+    {
+        $storedRole = 'lagrad-roll-mailtemplateformtest';
+        $templateId = $this->insertTemplate($storedRole);
+
+        $page = $this->post(['template_id' => (string) $templateId] + $this->newTemplateParams($storedRole));
+
+        self::assertStringContainsString('Mall uppdaterad.', $page);
+        self::assertSame(1, $this->countTemplatesWithSubject(self::TYPED_SUBJECT));
+    }
+
+    /** @return array<string, string> */
+    private function newTemplateParams(string $role): array
+    {
+        return [
+            'csrf_token'  => self::CSRF_TOKEN,
+            'template_id' => '0',
+            'namn'        => 'Testmall',
+            'amne'        => self::TYPED_SUBJECT,
+            'brodtext'    => self::STORED_BODY,
+            'roll'        => $role,
+        ];
+    }
+
+    private function countTemplatesWithSubject(string $subject): int
+    {
+        $stmt = Database::getConnection()->prepare('SELECT COUNT(*) FROM mail_templates WHERE amne = ?');
+        $stmt->execute([$subject]);
+        return (int) $stmt->fetchColumn();
+    }
+
+    private function insertTemplate(string $role = 'vinterfoder'): int
     {
         $pdo = Database::getConnection();
         $pdo->prepare(
             'INSERT INTO mail_templates (namn, amne, brodtext, roll, created_at, updated_at)
               VALUES (?, ?, ?, ?, NOW(), NOW())'
-        )->execute(['Testmall', 'Stored subject', self::STORED_BODY, 'vinterfoder']);
+        )->execute(['Testmall', 'Stored subject', self::STORED_BODY, $role]);
         return (int) $pdo->lastInsertId();
     }
 
