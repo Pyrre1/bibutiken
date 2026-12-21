@@ -156,8 +156,8 @@ class MailService
         return "\n\n---\n"
             . "Du får det här mejlet för att du har gjort en föranmälan hos Strängnäs Biredskap.\n"
             . "Om du klickar på länken nedan tas du bort från den här typen av mejl.\n"
-            . "OBS: Om du har en pågående beställning som inte hämtats kommer du inte längre\n"
-            . "få påminnelser om den.\n\n"
+            . "Mejl om en beställning du redan har gjort, till exempel när varorna har kommit,\n"
+            . "får du ändå.\n\n"
             . "Avregistrera mig från dessa mejl:\n"
             . $url . "\n";
     }
@@ -169,8 +169,7 @@ class MailService
             . '<p style="font-size:13px;color:#666;">'
             . 'Du får det här mejlet för att du har gjort en föranmälan hos Strängnäs Biredskap.<br>'
             . 'Om du klickar på länken nedan tas du bort från den här typen av mejl.<br>'
-            . '<strong>OBS:</strong> Om du har en pågående beställning som inte hämtats kommer du inte längre '
-            . 'få påminnelser om den.'
+            . 'Mejl om en beställning du redan har gjort, till exempel när varorna har kommit, får du ändå.'
             . '</p>'
             . '<p><a href="' . $url . '" style="color:#666;font-size:13px;">Avregistrera mig från dessa mejl</a></p>';
     }

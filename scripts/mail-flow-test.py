@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """End-to-end mail flow against the local dev stack and Mailpit:
 order -> confirmation -> arrival -> reminder -> unsubscribe (browser + one-click)
--> no more mail after unsubscribing.
+-> arrival and reminder still sent for the open order (unsubscribe stops season mail only).
 
 Run from anywhere: python3 scripts/mail-flow-test.py [--keep]
   --keep  leave test rows and Mailpit messages, to look at the mails in Mailpit.
@@ -331,15 +331,15 @@ def main() -> None:
     check(status == 200, "POST one-click URL: 200")
     check(not has_role(one_click_cid, ROLE), "POST one-click removes the role")
 
-    print("5. No mail after unsubscribing")
+    print("5. Open order still gets arrival + reminder after unsubscribing (transactional mail)")
     before = {c["email"]: len(messages_to(c["email"])) for c in customers}
     sql(f"UPDATE pre_orders SET info_sent_at = NULL, paminnelse_sent_at = NULL WHERE id IN ({order_ids})")
     send_arrival(admin, token)
     backdate_own_orders(order_ids, REMINDER_MIN_DAYS + 1)
     send_reminder(admin, token)
     for customer in customers:
-        check(count_new(customer["email"], before[customer["email"]]) == 0,
-              f"{customer['email']}: no arrival or reminder mail after unsubscribe")
+        check(count_new(customer["email"], before[customer["email"]]) == 2,
+              f"{customer['email']}: 1 arrival + 1 reminder after unsubscribe")
 
     remove_own_rate_limit_rows(last_rate_limit_id)
     if args.keep:

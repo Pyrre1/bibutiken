@@ -590,8 +590,8 @@ class PreOrder
 
     /**
      * Fetch orders eligible for "varor anlända" info mail.
-     * Excludes: already sent (info_sent_at IS NOT NULL), ingen_mejl role,
-     * no vinterfoder role, delivered orders.
+     * Excludes: already sent (info_sent_at IS NOT NULL), ingen_mejl role, delivered orders.
+     * No vinterfoder role needed: unsubscribing stops season mail, not mail about an order already placed.
      */
     public static function getInfoMailRecipients(bool $excludeAlreadySent = true): array
     {
@@ -605,11 +605,6 @@ class PreOrder
                 JOIN pre_order_items i ON i.pre_order_id = o.id
                 JOIN products p ON p.id = i.product_id
                 WHERE o.is_delivered = 0
-                    AND c.id IN (
-                        SELECT customer_id FROM customer_role_assignments ra
-                        JOIN customer_roles cr ON cr.id = ra.role_id
-                        WHERE cr.name = "vinterfoder"
-                    )
                     AND c.id NOT IN (
                         SELECT customer_id FROM customer_role_assignments ra
                         JOIN customer_roles cr ON cr.id = ra.role_id
@@ -627,7 +622,7 @@ class PreOrder
 
     /**
      * Fetch orders eligible for reminder mail.
-     * Excludes: ingen_mejl, no vinterfoder role, delivered,
+     * Excludes: ingen_mejl, delivered,
      * and orders where the latest mail (info or reminder) is newer than $minDaysSinceLastMail days.
      */
     public static function getReminderMailRecipients(int $minDaysSinceLastMail = self::DEFAULT_DAYS_BETWEEN_MAILS): array
@@ -647,11 +642,6 @@ class PreOrder
                 JOIN pre_order_items i ON i.pre_order_id = o.id
                 JOIN products p ON p.id = i.product_id
                 WHERE o.is_delivered = 0
-                    AND c.id IN (
-                        SELECT customer_id FROM customer_role_assignments ra
-                        JOIN customer_roles cr ON cr.id = ra.role_id
-                        WHERE cr.name = "vinterfoder"
-                    )
                     AND c.id NOT IN (
                         SELECT customer_id FROM customer_role_assignments ra
                         JOIN customer_roles cr ON cr.id = ra.role_id

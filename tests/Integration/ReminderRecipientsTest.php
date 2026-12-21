@@ -57,17 +57,51 @@ final class ReminderRecipientsTest extends TestCase
         PreOrder::getReminderMailRecipients(PreOrder::MIN_DAYS_BETWEEN_MAILS - 1);
     }
 
-    private function insertOrder(int $arrivalHours, ?int $reminderHours): void
+    /** Unsubscribing stops season mail only; mail about an order already placed is transactional. */
+    public function testUnsubscribedCustomerStillGetsArrivalMailForOpenOrder(): void
     {
+        $this->insertOrder(null, null, null);
+
+        self::assertContains(self::TEST_EMAIL, array_column(PreOrder::getInfoMailRecipients(), 'customer_email'));
+    }
+
+    public function testUnsubscribedCustomerStillGetsReminderForOpenOrder(): void
+    {
+        $this->insertOrder(240, null, null);
+
+        self::assertContains(self::TEST_EMAIL, array_column(PreOrder::getReminderMailRecipients(), 'customer_email'));
+    }
+
+    /** ingen_mejl is the admin's "send no mail at all" flag: it still blocks order mail. */
+    public function testIngenMejlCustomerGetsNoOrderMail(): void
+    {
+        $this->insertOrder(240, null, 'ingen_mejl');
+        $this->insertOrder(null, null, 'ingen_mejl', 'TEST-NO-ARRIVAL');
+
+        self::assertNotContains(self::TEST_EMAIL, array_column(PreOrder::getInfoMailRecipients(), 'customer_email'));
+        self::assertNotContains(self::TEST_EMAIL, array_column(PreOrder::getReminderMailRecipients(), 'customer_email'));
+    }
+
+    /** $role null = no role, like a customer who unsubscribed from vinterfoder. */
+    private function insertOrder(
+        ?int $arrivalHours,
+        ?int $reminderHours,
+        ?string $role = 'vinterfoder',
+        string $orderNumber = 'TEST-REMINDER'
+    ): void {
         $pdo = Database::getConnection();
-        $pdo->prepare('INSERT INTO customers (name, email) VALUES (?, ?)')->execute(['Test', self::TEST_EMAIL]);
-        $customerId = $pdo->lastInsertId();
-        $pdo->prepare('INSERT INTO customer_role_assignments (customer_id, role_id)
-                       SELECT ?, id FROM customer_roles WHERE name = "vinterfoder"')->execute([$customerId]);
+        $pdo->prepare('INSERT IGNORE INTO customers (name, email) VALUES (?, ?)')->execute(['Test', self::TEST_EMAIL]);
+        $customerIdStatement = $pdo->prepare('SELECT id FROM customers WHERE email = ?');
+        $customerIdStatement->execute([self::TEST_EMAIL]);
+        $customerId = $customerIdStatement->fetchColumn();
+        if ($role !== null) {
+            $pdo->prepare('INSERT IGNORE INTO customer_role_assignments (customer_id, role_id)
+                           SELECT ?, id FROM customer_roles WHERE name = ?')->execute([$customerId, $role]);
+        }
         // DATE_SUB with a NULL interval gives NULL, meaning "never reminded"
         $pdo->prepare('INSERT INTO pre_orders (order_number, customer_id, info_sent_at, paminnelse_sent_at)
-                       VALUES ("TEST-REMINDER", ?, DATE_SUB(NOW(), INTERVAL ? HOUR), DATE_SUB(NOW(), INTERVAL ? HOUR))')
-            ->execute([$customerId, $arrivalHours, $reminderHours]);
+                       VALUES (?, ?, DATE_SUB(NOW(), INTERVAL ? HOUR), DATE_SUB(NOW(), INTERVAL ? HOUR))')
+            ->execute([$orderNumber, $customerId, $arrivalHours, $reminderHours]);
         $orderId = $pdo->lastInsertId();
         $pdo->prepare('INSERT INTO pre_order_items (pre_order_id, product_id, quantity, unit_price_ore)
                        SELECT ?, MIN(id), 1, 100 FROM products')->execute([$orderId]);
