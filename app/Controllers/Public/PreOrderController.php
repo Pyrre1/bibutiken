@@ -9,6 +9,10 @@ class PreOrderController
     private const SUCCESS_ORDER_NUMBER_SESSION_KEY = 'preorder_success_order_number';
     private const FORM_PATH = '/vinterfoder';
     private const REMINDER_SUCCESS_MESSAGE = 'Du kommer få ett mejl när beställningen öppnar.';
+    private const SEASON_ROLE = 'vinterfoder';
+    private const SUBSCRIBE_PATH = '/prenumerera';
+    private const RESUBSCRIBE_QUESTION = 'Vill du få mejl när beställningen öppnar nästa år?';
+    private const RESUBSCRIBE_LINK_TEXT = 'Ja, skicka mejl till mig';
 
     public static function index(): void
     {
@@ -265,6 +269,14 @@ class PreOrderController
         $bodyHtml  = str_replace('{varor}', $varaHtml, $bodyHtml);
         $bodyPlain = $tmpl['brodtext'];
 
+        // Since 28 an order never re-adds the season role, so offer it (not to the owner's ingen_mejl block)
+        if (!in_array(self::SEASON_ROLE, $roles, true) && !in_array('ingen_mejl', $roles, true)) {
+            $resubscribeUrl = self::resubscribeUrl($customerId);
+            $bodyPlain .= "\n\n" . self::RESUBSCRIBE_QUESTION . "\n" . self::RESUBSCRIBE_LINK_TEXT . ":\n" . $resubscribeUrl;
+            $bodyHtml  .= '<p>' . htmlspecialchars(self::RESUBSCRIBE_QUESTION) . ' <a href="'
+                . htmlspecialchars($resubscribeUrl) . '">' . htmlspecialchars(self::RESUBSCRIBE_LINK_TEXT) . '</a></p>';
+        }
+
         require_once __DIR__ . '/../../Core/MailService.php';
         $mailer = new MailService();
         $mailer->send(
@@ -278,5 +290,14 @@ class PreOrderController
             $customerId,
             $orderId
         );
+    }
+
+    private static function resubscribeUrl(int $customerId): string
+    {
+        require_once __DIR__ . '/../../Core/SubscribeToken.php';
+        $config = require __DIR__ . '/../../../config/config.php';
+        $token  = SubscribeToken::sign($customerId, self::SEASON_ROLE, $config['mail']['secret_key']);
+        return $config['app']['url'] . self::SUBSCRIBE_PATH
+            . '?id=' . $customerId . '&roll=' . urlencode(self::SEASON_ROLE) . '&token=' . $token;
     }
 }

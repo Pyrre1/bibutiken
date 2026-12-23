@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """End-to-end mail flow against the local dev stack and Mailpit:
 order -> confirmation -> arrival -> reminder -> unsubscribe (browser + one-click)
--> arrival and reminder still sent for the open order (unsubscribe stops season mail only).
+-> arrival and reminder still sent for the open order (unsubscribe stops season mail only)
+-> re-subscribe: button on the unsubscribe page, signed link in the next order confirmation.
 
 Run from anywhere: python3 scripts/mail-flow-test.py [--keep]
   --keep  leave test rows and Mailpit messages, to look at the mails in Mailpit.
@@ -209,6 +210,17 @@ def place_orders(product_id: int) -> dict[str, dict]:
     return orders
 
 
+def order_again(customer: dict, product_id: int) -> None:
+    browser = Browser()
+    _, html = browser.request("/vinterfoder")
+    time.sleep(FORM_WAIT_SECONDS)
+    browser.request("/vinterfoder", {
+        "csrf_token": browser.csrf_token(html), "website": "",
+        "customer_name": customer["name"], "customer_email": customer["email"],
+        "product_id[]": str(product_id), "quantity[]": "1",
+    })
+
+
 def check_mail(message: dict, customer: dict, order: dict, product_name: str, label: str) -> None:
     text, html, subject = message["Text"], message["HTML"], message["Subject"]
     check(not LEFTOVER_PLACEHOLDER.search(subject + text + html), f"{label}: no {{placeholder}} left in subject/text/HTML")
@@ -328,8 +340,9 @@ def main() -> None:
     check(status == 200 and "csrf_token" in html, "GET unsubscribe link: 200 with confirm form")
     check(has_role(browser_cid, ROLE), "GET alone keeps the role")
     query = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(link).query))
-    status, _ = visitor.request("/avregistrera", {**query, "csrf_token": visitor.csrf_token(html)})
+    status, done_page = visitor.request("/avregistrera", {**query, "csrf_token": visitor.csrf_token(html)})
     check(status == 200, "POST confirm: 200")
+    check('action="/prenumerera"' in done_page, "unsubscribe page offers a re-subscribe button")
     check(not has_role(browser_cid, ROLE), "POST confirm removes the role")
     check(sql(f"SELECT COUNT(*) FROM customer_role_unsubscribed WHERE customer_id = {browser_cid}") == "1",
           "POST confirm writes customer_role_unsubscribed")
@@ -353,6 +366,22 @@ def main() -> None:
     for customer in customers:
         check(count_new(customer["email"], before[customer["email"]]) == 2,
               f"{customer['email']}: 1 arrival + 1 reminder after unsubscribe")
+
+    print("6. Re-subscribe link in the next order confirmation")
+    before = len(messages_to(BROWSER_CUSTOMER["email"]))
+    order_again(BROWSER_CUSTOMER, int(product_id))
+    mails = messages_to(BROWSER_CUSTOMER["email"])
+    new_mails = mails[:len(mails) - before]  # newest first
+    check(len(new_mails) == 1, f"unsubscribed customer: 1 new confirmation (got {len(new_mails)})")
+    match = re.search(r"http\S+/prenumerera\?\S+", new_mails[0]["Text"]) if new_mails else None
+    check(match is not None, "confirmation has a re-subscribe link")
+    if match:
+        status, html = visitor.request(match.group(0))
+        check(status == 200 and "csrf_token" in html, "GET re-subscribe link: 200 with confirm form")
+        check(not has_role(browser_cid, ROLE), "GET alone adds no role")
+        query = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(match.group(0)).query))
+        status, _ = visitor.request("/prenumerera", {**query, "csrf_token": visitor.csrf_token(html)})
+        check(status == 200 and has_role(browser_cid, ROLE), "POST confirm adds the role back")
 
     remove_own_rate_limit_rows(last_rate_limit_id)
     if args.keep:

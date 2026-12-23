@@ -165,6 +165,19 @@ class Customer
     }
 
     /**
+     * Adds a role; a role the customer already has keeps its subscribed_at (the consent date).
+     * Selecting from customers makes an unknown id a no-op instead of a foreign key error.
+     */
+    public static function addRole(int $customerId, string $roleName): void
+    {
+        Database::getConnection()->prepare(
+            'INSERT IGNORE INTO customer_role_assignments (customer_id, role_id)
+            SELECT c.id, cr.id FROM customers c JOIN customer_roles cr ON cr.name = ?
+            WHERE c.id = ?'
+        )->execute([$roleName, $customerId]);
+    }
+
+    /**
      * Returns role names that are allowed to be unsubscribed via email link.
      * Driven by the unsubscribable column in customer_roles — no hardcoding.
      */

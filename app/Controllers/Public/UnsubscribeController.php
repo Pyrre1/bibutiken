@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/../../Core/UnsubscribeToken.php';
+require_once __DIR__ . '/../../Core/SubscribeToken.php';
 require_once __DIR__ . '/../../Models/Customer.php';
 
 /**
@@ -37,7 +38,7 @@ class UnsubscribeController
 
         // Already removed or never had the role: show success anyway (no info leakage)
         Customer::removeRole($customerId, $role);
-        self::showConfirmation();
+        self::showConfirmation($customerId, $role);
     }
 
     /**
@@ -101,8 +102,11 @@ class UnsubscribeController
         require __DIR__ . '/../../Views/public/avregistrera.php';
     }
 
-    private static function showConfirmation(): void
+    /** Offers a signed re-subscribe button: undoing a misclick needs no mail to the owner (28c). */
+    private static function showConfirmation(int $customerId, string $role): void
     {
+        $config = require __DIR__ . '/../../../config/config.php';
+        $subscribeToken = SubscribeToken::sign($customerId, $role, $config['mail']['secret_key']);
         http_response_code(200);
         $pageTitle = 'Avregistrerad';
         require __DIR__ . '/../../Views/public/avregistrerad.php';

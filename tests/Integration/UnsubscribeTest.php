@@ -4,6 +4,7 @@ use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/../../app/Core/Security.php';
 require_once __DIR__ . '/../../app/Core/SiteEmails.php';
+require_once __DIR__ . '/../../app/Core/SubscribeToken.php';
 require_once __DIR__ . '/../../app/Controllers/Public/UnsubscribeController.php';
 
 /** Needs the local test database. Every test is rolled back. */
@@ -56,6 +57,16 @@ final class UnsubscribeTest extends TestCase
         $this->request('POST', $this->linkParams() + ['csrf_token' => self::CSRF_TOKEN]);
 
         self::assertFalse($this->hasRole());
+    }
+
+    /** Someone who misread what unsubscribing does can undo it on the spot (28c). */
+    public function testConfirmationOffersSignedResubscribe(): void
+    {
+        $page = $this->request('POST', $this->linkParams() + ['csrf_token' => self::CSRF_TOKEN]);
+
+        $subscribeToken = SubscribeToken::sign($this->customerId, self::ROLE, getenv('MAIL_SECRET_KEY'));
+        self::assertStringContainsString('action="/prenumerera"', $page);
+        self::assertStringContainsString('value="' . $subscribeToken . '"', $page);
     }
 
     public function testPostWithoutValidCsrfKeepsRole(): void
