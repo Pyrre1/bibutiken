@@ -17,6 +17,7 @@ class PreOrderController
         require_once __DIR__ . '/../../Core/Security.php';
         require_once __DIR__ . '/../../Core/OrderMailVars.php';
         require_once __DIR__ . '/../../Core/ErrorSummary.php';
+        require_once __DIR__ . '/../../Core/CustomerInput.php';
 
         $pageTitle    = 'Förbeställning';
         $activePage   = 'preorder';
@@ -62,15 +63,10 @@ class PreOrderController
                 $submittedProductIds = $_POST['product_id'] ?? [];
                 $submittedQuantities = $_POST['quantity'] ?? [];
 
-                $validationErrors = [];
-
-                if ($formValues['customer_name'] === '') {
-                    $validationErrors[] = 'Ange ditt namn.';
-                }
-
-                if (!filter_var($formValues['customer_email'], FILTER_VALIDATE_EMAIL)) {
-                    $validationErrors[] = 'Ange en giltig e-postadress.';
-                }
+                $validationErrors = array_values(array_filter([
+                    CustomerInput::nameError($formValues['customer_name']),
+                    CustomerInput::emailError($formValues['customer_email']),
+                ]));
 
                 $activeProducts = Product::getActiveProductsById();
                 $orderItems     = [];
@@ -121,8 +117,6 @@ class PreOrderController
                     try {
                         self::sendConfirmation(
                             $order['customer_id'],
-                            $formValues['customer_name'],
-                            $formValues['customer_email'],
                             $order['id'],
                             $orderItems,
                             $activeProducts,
@@ -164,8 +158,9 @@ class PreOrderController
         if ($spamReason !== null) {
             return [null, self::rejectionMessage($spamReason)];
         }
-        if ($name === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            return [null, 'Fyll i både namn och en giltig e-postadress.'];
+        $inputError = CustomerInput::nameError($name) ?? CustomerInput::emailError($email);
+        if ($inputError !== null) {
+            return [null, $inputError];
         }
 
         // Recorded only after validation, so a typo does not use up the hourly limit.
@@ -215,8 +210,6 @@ class PreOrderController
 
     private static function sendConfirmation(
         int $customerId,
-        string $customerName,
-        string $customerEmail,
         int $orderId,
         array $orderItems,
         array $activeProducts,
@@ -227,6 +220,9 @@ class PreOrderController
         if (!$customer) return;
         $roles = array_column($customer['roles'], 'name');
         if (in_array('ingen_mejl', $roles, true)) return;
+        // Stored values, not the typed ones: anyone can order with someone else's address.
+        $customerName  = $customer['name'];
+        $customerEmail = $customer['email'];
 
         // Build {varor} — product list lines
         $lines = [];

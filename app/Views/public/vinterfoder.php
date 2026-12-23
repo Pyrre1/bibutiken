@@ -28,10 +28,12 @@
 
     <label for="customer_name">Namn</label>
     <input type="text" name="customer_name" id="customer_name" required
+        maxlength="<?= CustomerInput::NAME_MAX_LENGTH ?>"
         value="<?= Security::e($formValues['customer_name']) ?>">
 
     <label for="customer_email">E-postadress</label>
     <input type="email" name="customer_email" id="customer_email" required
+        maxlength="<?= CustomerInput::EMAIL_MAX_LENGTH ?>"
         value="<?= Security::e($formValues['customer_email']) ?>">
 
     <fieldset class="cart-add-row cart-fieldset-gap">

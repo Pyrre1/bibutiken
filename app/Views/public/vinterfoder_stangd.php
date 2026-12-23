@@ -24,12 +24,14 @@
                 <label for="reminder_name">Namn</label>
                 <input type="text" id="reminder_name" name="reminder_name"
                     value="<?= Security::e($_POST['reminder_name'] ?? '') ?>"
+                    maxlength="<?= CustomerInput::NAME_MAX_LENGTH ?>"
                     required autocomplete="name">
             </div>
             <div class="reminder-form__row">
                 <label for="reminder_email">E-postadress</label>
                 <input type="email" id="reminder_email" name="reminder_email"
                     value="<?= Security::e($_POST['reminder_email'] ?? '') ?>"
+                    maxlength="<?= CustomerInput::EMAIL_MAX_LENGTH ?>"
                     required autocomplete="email">
             </div>
             <div class="reminder-form__actions">
