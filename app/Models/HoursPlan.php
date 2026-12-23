@@ -113,9 +113,7 @@ class HoursPlan
 
     public static function saveDays(int $planId, array $days): void
     {
-        $pdo = Database::getConnection();
-        $pdo->beginTransaction();
-        try {
+        Database::transaction(function (PDO $pdo) use ($planId, $days): void {
             $pdo->prepare('DELETE FROM hours_plan_days WHERE plan_id = ?')->execute([$planId]);
             $insert = $pdo->prepare(
                 'INSERT INTO hours_plan_days (plan_id, day_of_week, open_time, close_time, closed) VALUES (?, ?, ?, ?, ?)'
@@ -129,25 +127,15 @@ class HoursPlan
                     $day['closed'] ? 1 : 0,
                 ]);
             }
-            $pdo->commit();
-        } catch (Throwable $e) {
-            $pdo->rollBack();
-            throw $e;
-        }
+        });
     }
 
     public static function setActiveLongTerm(int $planId): void
     {
-        $pdo = Database::getConnection();
-        $pdo->beginTransaction();
-        try {
+        Database::transaction(function (PDO $pdo) use ($planId): void {
             $pdo->prepare("UPDATE hours_plans SET is_active = 0 WHERE type = 'long_term'")->execute();
             $pdo->prepare("UPDATE hours_plans SET is_active = 1 WHERE id = ? AND type = 'long_term'")->execute([$planId]);
-            $pdo->commit();
-        } catch (Throwable $e) {
-            $pdo->rollBack();
-            throw $e;
-        }
+        });
     }
 
     public static function deactivateAllLongTerm(): void

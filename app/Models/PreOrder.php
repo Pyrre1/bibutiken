@@ -37,43 +37,18 @@ class PreOrder
 
     public static function insertOrder(string $customerName, string $customerEmail, array $items): array
     {
-        $pdo = Database::getConnection();
         require_once __DIR__ . '/Customer.php';
         $customerId = Customer::findOrCreateCustomer($customerName, $customerEmail);
         $maxAttempts = 5;
 
         for ($attempt = 1; $attempt <= $maxAttempts; $attempt++) {
             $orderNumber = self::generateOrderNumber();
-            $pdo->beginTransaction();
             try {
-                $hasManualWork = (int) !empty(array_filter($items, fn($i) => !empty($i['needs_manual_work'])));
-
-                $stmt = $pdo->prepare(
-                    'INSERT INTO pre_orders (order_number, customer_id, has_manual_work) VALUES (?, ?, ?)'
+                return Database::transaction(
+                    fn(PDO $pdo): array => self::insertOrderRows($pdo, $orderNumber, $customerId, $items)
                 );
-                $stmt->execute([$orderNumber, $customerId, $hasManualWork]);
-                $orderId = (int) $pdo->lastInsertId();
-
-                $itemStmt = $pdo->prepare(
-                    'INSERT INTO pre_order_items (pre_order_id, product_id, quantity, unit_price_ore, needs_manual_work, manual_work_status)
-                    VALUES (?, ?, ?, ?, ?, ?)'
-                );
-                foreach ($items as $item) {
-                    $itemStmt->execute([
-                        $orderId,
-                        $item['product_id'],
-                        $item['quantity'],
-                        $item['unit_price_ore'],
-                        $item['needs_manual_work'] ?? 0,
-                        !empty($item['needs_manual_work']) ? 'ej_behandlad' : 'ej_tillämplig',
-                    ]);
-                }
-
-                $pdo->commit();
-                return ['id' => $orderId, 'order_number' => $orderNumber, 'customer_id' => $customerId];
-
             } catch (PDOException $e) {
-                $pdo->rollBack();
+                // 23000 = duplicate order number: retry with a new one.
                 if ($e->getCode() !== '23000' || $attempt === $maxAttempts) {
                     throw $e;
                 }
@@ -81,6 +56,34 @@ class PreOrder
         }
 
         throw new RuntimeException('Could not generate a unique order number.');
+    }
+
+    private static function insertOrderRows(PDO $pdo, string $orderNumber, int $customerId, array $items): array
+    {
+        $hasManualWork = (int) !empty(array_filter($items, fn($i) => !empty($i['needs_manual_work'])));
+
+        $stmt = $pdo->prepare(
+            'INSERT INTO pre_orders (order_number, customer_id, has_manual_work) VALUES (?, ?, ?)'
+        );
+        $stmt->execute([$orderNumber, $customerId, $hasManualWork]);
+        $orderId = (int) $pdo->lastInsertId();
+
+        $itemStmt = $pdo->prepare(
+            'INSERT INTO pre_order_items (pre_order_id, product_id, quantity, unit_price_ore, needs_manual_work, manual_work_status)
+            VALUES (?, ?, ?, ?, ?, ?)'
+        );
+        foreach ($items as $item) {
+            $itemStmt->execute([
+                $orderId,
+                $item['product_id'],
+                $item['quantity'],
+                $item['unit_price_ore'],
+                $item['needs_manual_work'] ?? 0,
+                !empty($item['needs_manual_work']) ? 'ej_behandlad' : 'ej_tillämplig',
+            ]);
+        }
+
+        return ['id' => $orderId, 'order_number' => $orderNumber, 'customer_id' => $customerId];
     }
 
     public static function getAllOrders(): array
