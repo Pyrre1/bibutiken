@@ -96,19 +96,29 @@ def template(name: str) -> tuple[str, str]:
 
 # ── HTTP ───────────────────────────────────────────────────
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Returns a redirect as an HTTPError with its status, so the test can check it."""
+
+    def redirect_request(self, *args, **kwargs) -> None:
+        return None
+
+
 class Browser:
     """One cookie jar = one session, like one browser."""
 
     def __init__(self) -> None:
-        self.opener = urllib.request.build_opener(
-            urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        cookies = urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())
+        self.opener = urllib.request.build_opener(cookies)
+        self.no_redirect_opener = urllib.request.build_opener(cookies, NoRedirect())
 
-    def request(self, url: str, data: dict | None = None, raw_body: bytes | None = None) -> tuple[int, str]:
+    def request(self, url: str, data: dict | None = None, raw_body: bytes | None = None,
+                follow_redirects: bool = True) -> tuple[int, str]:
         body = raw_body if raw_body is not None else (
             urllib.parse.urlencode(data, doseq=True).encode() if data is not None else None)
         full_url = url if url.startswith("http") else SITE_URL + url
+        opener = self.opener if follow_redirects else self.no_redirect_opener
         try:
-            with self.opener.open(full_url, body) as response:
+            with opener.open(full_url, body) as response:
                 return response.status, response.read().decode()
         except urllib.error.HTTPError as error:
             return error.code, error.read().decode()
@@ -184,16 +194,18 @@ def place_orders(product_id: int) -> dict[str, dict]:
     orders = {}
     for customer in (BROWSER_CUSTOMER, ONE_CLICK_CUSTOMER):
         browser, token = sessions[customer["email"]]
+        # Post/Redirect/Get: the POST answers 303, the page with the order number is a GET (F5-safe).
         status, _ = browser.request("/vinterfoder", {
             "csrf_token": token, "website": "",
             "customer_name": customer["name"], "customer_email": customer["email"],
             "product_id[]": str(product_id), "quantity[]": "2",
-        })
+        }, follow_redirects=False)
+        _, page = browser.request("/vinterfoder")
         cid = customer_id(customer["email"])
         order_id, order_number = sql(
             f"SELECT id, order_number FROM pre_orders WHERE customer_id = {cid}").split("\t")
         orders[customer["email"]] = {"customer_id": cid, "order_id": int(order_id),
-                                     "order_number": order_number, "http_status": status}
+                                     "order_number": order_number, "http_status": status, "page": page}
     return orders
 
 
@@ -263,7 +275,8 @@ def main() -> None:
     orders = place_orders(int(product_id))
     for customer in customers:
         order = orders[customer["email"]]
-        check(order["http_status"] == 200, f"{customer['email']}: order form answered 200")
+        check(order["http_status"] == 303, f"{customer['email']}: order form answered 303 (got {order['http_status']})")
+        check(order["order_number"] in order["page"], f"{customer['email']}: page after redirect shows order number")
         mails = messages_to(customer["email"])
         check(len(mails) == 1, f"{customer['email']}: exactly 1 confirmation mail (got {len(mails)})")
         if mails:

@@ -5,6 +5,9 @@ class PreOrderController
     /** Bots submit within a second or two; a person needs longer to read and fill in. */
     private const MIN_SECONDS_BEFORE_SUBMIT = 10;
     private const FORM_SHOWN_AT_SESSION_KEY = 'preorder_form_shown_at';
+    /** Carries the order number across the redirect after a successful order (Post/Redirect/Get). */
+    private const SUCCESS_ORDER_NUMBER_SESSION_KEY = 'preorder_success_order_number';
+    private const FORM_PATH = '/vinterfoder';
     private const REMINDER_SUCCESS_MESSAGE = 'Du kommer få ett mejl när beställningen öppnar.';
 
     public static function index(): void
@@ -44,7 +47,8 @@ class PreOrderController
         }
 
         $error             = null;
-        $successOrderNumber = null;
+        $successOrderNumber = $_SESSION[self::SUCCESS_ORDER_NUMBER_SESSION_KEY] ?? null;
+        unset($_SESSION[self::SUCCESS_ORDER_NUMBER_SESSION_KEY]);
         $formValues        = ['customer_name' => '', 'customer_email' => ''];
         $cartItems         = [];
 
@@ -112,8 +116,6 @@ class PreOrderController
                         $formValues['customer_email'],
                         $orderItems
                     );
-                    $successOrderNumber = $order['order_number'];
-
                     try {
                         self::sendConfirmation(
                             $order['customer_id'],
@@ -126,8 +128,12 @@ class PreOrderController
                         error_log('Pre-order confirmation email failed for order ' . $order['id'] . ': ' . ErrorSummary::forLog($e));
                     }
 
-                    $formValues = ['customer_name' => '', 'customer_email' => ''];
-                    $cartItems  = [];
+                    // Redirect so F5 reloads a GET instead of re-sending the order. Dropping the
+                    // shown-at time makes a double click or a re-sent old POST count as too fast.
+                    $_SESSION[self::SUCCESS_ORDER_NUMBER_SESSION_KEY] = $order['order_number'];
+                    unset($_SESSION[self::FORM_SHOWN_AT_SESSION_KEY]);
+                    header('Location: ' . self::FORM_PATH, true, 303);
+                    return;
                 }
             }
         }
