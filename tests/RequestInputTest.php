@@ -202,4 +202,45 @@ final class RequestInputTest extends TestCase
         $this->expectException(BadRequestException::class);
         RequestInput::priceOre(['p' => ['5']], 'p');
     }
+
+    /** @return array<string, array{string, int}> */
+    public static function acceptedWholeNumbers(): array
+    {
+        return [
+            'digits'          => ['12', 12],
+            'zero'            => ['0', 0],
+            'leading zeros'   => ['007', 7],
+            'spaces trimmed'  => [' 5 ', 5],
+        ];
+    }
+
+    #[DataProvider('acceptedWholeNumbers')]
+    public function testWholeNumberParsesDigits(string $raw, int $expected): void
+    {
+        $this->assertSame($expected, RequestInput::wholeNumber(['n' => $raw], 'n'));
+    }
+
+    /** @return array<string, array{string}> */
+    public static function unparsableWholeNumbers(): array
+    {
+        return [
+            'empty'     => [''],
+            'decimal'   => ['1.5'],
+            'negative'  => ['-3'],
+            'text'      => ['tio'],
+            'too long'  => [str_repeat('9', 19)],
+        ];
+    }
+
+    #[DataProvider('unparsableWholeNumbers')]
+    public function testWholeNumberReturnsNullForUnparsableText(string $raw): void
+    {
+        $this->assertNull(RequestInput::wholeNumber(['n' => $raw], 'n'));
+    }
+
+    public function testWholeNumberRejectsArray(): void
+    {
+        $this->expectException(BadRequestException::class);
+        RequestInput::wholeNumber(['n' => ['5']], 'n');
+    }
 }

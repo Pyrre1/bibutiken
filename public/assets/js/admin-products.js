@@ -112,6 +112,12 @@ document.addEventListener('DOMContentLoaded', function () {
     return firstSelect ? firstSelect.innerHTML : '';
   }
 
+  function quantityMax() {
+    // The server's limit, rendered on the first row (Product::QUANTITY_MAX)
+    const firstQuantity = lsContainer.querySelector('input[name="ls_quantity[]"]');
+    return firstQuantity ? firstQuantity.max : '';
+  }
+
   function updateRemoveButtons() {
     const rows = lsContainer.querySelectorAll('.ls-row');
     rows.forEach(function (row) {
@@ -130,7 +136,7 @@ document.addEventListener('DOMContentLoaded', function () {
       '</div>' +
       '<div class="saldo-field">' +
       '<label>Antal</label>' +
-      '<input type="number" name="ls_quantity[]" min="1" required style="width:80px">' +
+      '<input type="number" name="ls_quantity[]" min="1" max="' + quantityMax() + '" required style="width:80px">' +
       '</div>' +
       '<div class="saldo-field">' +
       '<label>Datum</label>' +

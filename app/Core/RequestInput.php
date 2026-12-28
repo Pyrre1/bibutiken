@@ -16,6 +16,7 @@ final class RequestInput
     public const PRICE_MAX_KRONOR_DIGITS = 7;
     /** 18 digits always fits a 64-bit int, so a long digit string can't wrap around. */
     private const INT_PATTERN = '/^[+-]?\d{1,18}$/';
+    private const WHOLE_NUMBER_PATTERN = '/^\d{1,18}$/';
     private const DATE_FORMAT = 'Y-m-d';
 
     public static function string(array $source, string $key, string $default = ''): string
@@ -68,6 +69,19 @@ final class RequestInput
             return null;
         }
         return $raw;
+    }
+
+    /**
+     * A count a person typed ("12", " 5 ") → int; null for anything else (empty, "1.5", "-3", text).
+     * The caller checks the range and shows a form error. 18 digits: as INT_PATTERN, no wrap-around.
+     */
+    public static function wholeNumber(array $source, string $key): ?int
+    {
+        $raw = trim(self::string($source, $key));
+        if (preg_match(self::WHOLE_NUMBER_PATTERN, $raw) !== 1) {
+            return null;
+        }
+        return (int) $raw;
     }
 
     /**

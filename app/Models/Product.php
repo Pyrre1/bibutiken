@@ -4,6 +4,19 @@ require_once __DIR__ . '/../Core/Database.php';
 
 class Product
 {
+    /** Column size in db/001 (characters): a longer name is a strict-mode error. */
+    public const NAME_MAX_LENGTH = 100;
+    /** Per stock or shop-sale line: far above real deliveries, far below INT overflow. */
+    public const QUANTITY_MAX = 10000;
+
+    /** Any product row, deprecated included: an old page may still post its id. */
+    public static function exists(int $productId): bool
+    {
+        $stmt = Database::getConnection()->prepare('SELECT 1 FROM products WHERE id = ?');
+        $stmt->execute([$productId]);
+        return $stmt->fetchColumn() !== false;
+    }
+
     public static function getActiveProducts(): array
     {
         $pdo = Database::getConnection();

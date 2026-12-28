@@ -33,7 +33,7 @@
                     <!-- Display mode -->
                     <td>
                         <span class="item-display"><?= Security::e($p['name']) ?></span>
-                        <input class="item-edit" type="text" name="name"
+                        <input class="item-edit" type="text" name="name" maxlength="<?= Product::NAME_MAX_LENGTH ?>"
                             value="<?= Security::e($p['name']) ?>" style="display:none">
                     </td>
                     <td>
@@ -105,7 +105,7 @@
             <input type="hidden" name="action" value="create">
             <div class="product-add-field product-add-field--name">
                 <label for="new-name">Namn</label>
-                <input type="text" id="new-name" name="name" required>
+                <input type="text" id="new-name" name="name" maxlength="<?= Product::NAME_MAX_LENGTH ?>" required>
             </div>
             <div class="product-add-field">
                 <label for="new-price">Pris (kr)</label>
@@ -146,7 +146,7 @@
             </div>
             <div class="saldo-field">
                 <label for="saldo-qty">Antal</label>
-                <input type="number" id="saldo-qty" name="saldo_quantity" min="1" required style="width:90px">
+                <input type="number" id="saldo-qty" name="saldo_quantity" min="1" max="<?= Product::QUANTITY_MAX ?>" required style="width:90px">
             </div>
             <div class="saldo-field">
                 <label for="saldo-date">Datum för påfyllning</label>
@@ -266,7 +266,7 @@
                 </div>
                 <div class="saldo-field">
                     <label>Antal</label>
-                    <input type="number" name="ls_quantity[]" min="1" required style="width:80px">
+                    <input type="number" name="ls_quantity[]" min="1" max="<?= Product::QUANTITY_MAX ?>" required style="width:80px">
                 </div>
                 <div class="saldo-field">
                     <label>Datum</label>

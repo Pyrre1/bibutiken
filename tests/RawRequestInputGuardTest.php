@@ -19,6 +19,7 @@ final class RawRequestInputGuardTest extends TestCase
         'Admin/CustomerController.php',
         'Admin/AdminBeeProductController.php',
         'Admin/HoursController.php',
+        'Admin/AdminProductController.php',
     ];
     /** Safe with any type: isset()/empty() never throw, and validateCsrf takes mixed. */
     private const ALLOWED_RAW_READS = [
