@@ -11,31 +11,32 @@ class AdminOrderController
         require_once __DIR__ . '/../../Core/MailService.php';
         require_once __DIR__ . '/../../Core/OrderMailVars.php';
         require_once __DIR__ . '/../../Core/ErrorSummary.php';
+        require_once __DIR__ . '/../../Core/RequestInput.php';
 
         Auth::requireLogin();
 
         $message = null;
         $error   = null;
-        $action  = $_POST['action'] ?? null;
+        $action  = RequestInput::string($_POST, 'action');
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!Security::validateCsrf($_POST['csrf_token'] ?? null)) {
                 $error = 'Ogiltig begäran, försök igen.';
             } else {
-                $orderId = (int)($_POST['order_id'] ?? 0);
-                $itemId  = (int)($_POST['item_id'] ?? 0);
+                $orderId = RequestInput::int($_POST, 'order_id');
+                $itemId  = RequestInput::int($_POST, 'item_id');
 
                 if ($action === 'set_delivered') {
-                    PreOrder::setDelivered($orderId, (bool)$_POST['delivered']);
+                    PreOrder::setDelivered($orderId, RequestInput::string($_POST, 'delivered') === '1');
                     $message = 'Leveransstatus uppdaterad.';
 
                 } elseif ($action === 'set_manual_status') {
-                    PreOrder::setManualWorkStatus($itemId, $_POST['status'] ?? '');
+                    PreOrder::setManualWorkStatus($itemId, RequestInput::string($_POST, 'status'));
                     $message = 'Hanteringsstatus uppdaterad.';
 
                 } elseif ($action === 'update_order_item') {
-                    $productId = (int)($_POST['product_id'] ?? 0);
-                    $quantity  = (int)($_POST['quantity'] ?? 0);
+                    $productId = RequestInput::int($_POST, 'product_id');
+                    $quantity  = RequestInput::int($_POST, 'quantity');
                     if ($productId > 0 && $quantity > 0) {
                         PreOrder::updateOrderItem($itemId, $productId, $quantity);
                         $message = 'Orderrad uppdaterad.';
@@ -47,16 +48,9 @@ class AdminOrderController
                     PreOrder::deleteOrderItem($itemId);
                     $message = 'Orderrad borttagen.';
 
-                } elseif ($action === 'update_product_price') {
-                    $productId = (int)($_POST['product_id'] ?? 0);
-                    $ore       = (int)round((float)str_replace(',', '.', $_POST['price_kr'] ?? '0') * 100);
-                    PreOrder::updateProductPrice($productId, $ore);
-                    $message = 'Produktpris (nästa säsongs estimat) uppdaterat.';
-
                 } elseif ($action === 'add_order_item') {
-                    $orderId   = (int)($_POST['order_id'] ?? 0);
-                    $productId = (int)($_POST['product_id'] ?? 0);
-                    $quantity  = (int)($_POST['quantity'] ?? 0);
+                    $productId = RequestInput::int($_POST, 'product_id');
+                    $quantity  = RequestInput::int($_POST, 'quantity');
                     if ($orderId > 0 && $productId > 0 && $quantity > 0) {
                         PreOrder::addOrderItem($orderId, $productId, $quantity);
                         $message = 'Produkt tillagd i order.';
@@ -68,14 +62,14 @@ class AdminOrderController
                     $current = Settings::get('preorder_enabled', '1');
                     Settings::set('preorder_enabled', $current === '1' ? '0' : '1');
                     $msg = urlencode('Förbeställningsformulär ' . ($current === '1' ? 'dolt' : 'aktiverat') . '.');
-                    header('Location: /admin/ordrar?filter=' . urlencode($_GET['filter'] ?? 'all') . '&msg=' . $msg);
+                    header('Location: /admin/ordrar?filter=' . urlencode(RequestInput::string($_GET, 'filter', 'all')) . '&msg=' . $msg);
                     exit;
 
                 } elseif ($action === 'get_recipient_count') {
                     // AJAX — returns JSON recipient count for modal preview
-                    $type             = $_POST['mail_type'] ?? 'info';
-                    $minDays          = (int)($_POST['min_days'] ?? PreOrder::DEFAULT_DAYS_BETWEEN_MAILS);
-                    $excludeSent      = ($_POST['exclude_sent'] ?? '1') === '1';
+                    $type             = RequestInput::string($_POST, 'mail_type', 'info');
+                    $minDays          = RequestInput::int($_POST, 'min_days', PreOrder::DEFAULT_DAYS_BETWEEN_MAILS);
+                    $excludeSent      = RequestInput::string($_POST, 'exclude_sent', '1') === '1';
                     if ($type === 'reminder') {
                         // Too few days: sending is refused, so nobody would receive it
                         $recipients = $minDays < PreOrder::MIN_DAYS_BETWEEN_MAILS
@@ -99,8 +93,8 @@ class AdminOrderController
 
                 } elseif ($action === 'send_info_mail') {
                     $excludeSent = isset($_POST['exclude_sent']);
-                    $subject     = trim($_POST['mail_subject'] ?? '');
-                    $body        = trim($_POST['mail_body'] ?? '');
+                    $subject     = trim(RequestInput::string($_POST, 'mail_subject'));
+                    $body        = trim(RequestInput::string($_POST, 'mail_body'));
                     $recipients  = PreOrder::getInfoMailRecipients($excludeSent);
 
                     if (empty($subject) || empty($body)) {
@@ -146,9 +140,9 @@ class AdminOrderController
                     }
 
                 } elseif ($action === 'send_reminder_mail') {
-                    $minDays    = (int)($_POST['min_days'] ?? PreOrder::DEFAULT_DAYS_BETWEEN_MAILS);
-                    $subject    = trim($_POST['mail_subject'] ?? '');
-                    $body       = trim($_POST['mail_body'] ?? '');
+                    $minDays    = RequestInput::int($_POST, 'min_days', PreOrder::DEFAULT_DAYS_BETWEEN_MAILS);
+                    $subject    = trim(RequestInput::string($_POST, 'mail_subject'));
+                    $body       = trim(RequestInput::string($_POST, 'mail_body'));
                     $tooFewDays = $minDays < PreOrder::MIN_DAYS_BETWEEN_MAILS;
                     $recipients = $tooFewDays ? [] : PreOrder::getReminderMailRecipients($minDays);
 
@@ -197,8 +191,8 @@ class AdminOrderController
                     }
 
                 } elseif ($action === 'delete_order') {
-                    $confirmNumber = trim($_POST['confirm_order_number'] ?? '');
-                    $confirmName   = trim($_POST['confirm_customer_name'] ?? '');
+                    $confirmNumber = trim(RequestInput::string($_POST, 'confirm_order_number'));
+                    $confirmName   = trim(RequestInput::string($_POST, 'confirm_customer_name'));
                     $order         = PreOrder::getOrderWithItems($orderId);
                     if (!$order) {
                         $error = 'Order hittades inte.';
@@ -215,7 +209,7 @@ class AdminOrderController
             }
         }
 
-        $filter = $_GET['filter'] ?? 'all';
+        $filter = RequestInput::string($_GET, 'filter', 'all');
         $orders = PreOrder::getAllOrders();
         $orders = array_filter($orders, function($o) use ($filter) {
             if ($filter === 'pending')    return !$o['is_delivered'];
@@ -230,13 +224,13 @@ class AdminOrderController
         $preorderEnabled = Settings::get('preorder_enabled', '1') === '1';
 
         if (!$message && isset($_GET['msg'])) {
-            $message = $_GET['msg'];
+            $message = RequestInput::string($_GET, 'msg');
         }
 
         $detailOrder = null;
         $allProducts = Product::getAllProducts();
         if (isset($_GET['order'])) {
-            $detailOrder = PreOrder::getOrderWithItems((int)$_GET['order']);
+            $detailOrder = PreOrder::getOrderWithItems(RequestInput::int($_GET, 'order'));
         }
 
         // Fetch mail templates for compose modals
@@ -260,13 +254,14 @@ class AdminOrderController
 public static function exportCsv(): void
     {
         require_once __DIR__ . '/../../Models/PreOrder.php';
+        require_once __DIR__ . '/../../Core/RequestInput.php';
 
         Auth::requireLogin();
 
         error_reporting(E_ALL & ~E_DEPRECATED);
 
         $pdo  = Database::getConnection();
-        $type = $_GET['type'] ?? 'all';
+        $type = RequestInput::string($_GET, 'type', 'all');
         if (!in_array($type, ['all', 'unpicked'])) $type = 'all';
 
         if ($type === 'unpicked') {
