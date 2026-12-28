@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/BadRequestException.php';
+
 class Router
 {
     private const ROUTES = [
@@ -40,6 +42,12 @@ class Router
         }
 
         [$class, $method] = self::ROUTES[$path];
-        $class::$method();
+        try {
+            $class::$method();
+        } catch (BadRequestException) {
+            // Input is read before any output, so the status code can still be set.
+            http_response_code(400);
+            echo 'Ogiltig begäran.';
+        }
     }
 }
