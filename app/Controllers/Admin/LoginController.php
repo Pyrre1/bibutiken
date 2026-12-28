@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/../../Core/RequestInput.php';
+
 class LoginController
 {
     public static function index(): void
@@ -17,7 +19,10 @@ class LoginController
                 LoginLog::record(null, LoginLog::RESULT_CSRF);
                 $error = 'Ogiltig begäran, försök igen.';
             } else {
-                $result = Auth::attemptLogin($_POST['username'] ?? '', $_POST['password'] ?? '');
+                $result = Auth::attemptLogin(
+                    RequestInput::string($_POST, 'username'),
+                    RequestInput::string($_POST, 'password')
+                );
                 if ($result['success']) {
                     header('Location: /admin');
                     exit;
