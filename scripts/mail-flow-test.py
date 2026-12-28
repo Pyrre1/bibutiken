@@ -53,6 +53,7 @@ ROLE = "vinterfoder"
 FORM_WAIT_SECONDS = 11
 MAIL_DELIVERY_WAIT_SECONDS = 1
 REMINDER_MIN_DAYS = 7
+MAX_BATCH_CLICKS = 20  # 20 parts of BulkMailSender::BATCH_SIZE: far more orders than dev holds
 ARRIVAL_TEMPLATE = "Varor anlända"
 REMINDER_TEMPLATE = "Påminnelse"
 LEFTOVER_PLACEHOLDER = re.compile(r"\{[^{}]*\}")
@@ -193,6 +194,8 @@ def preflight() -> None:
         sys.exit(f"Stack not reachable ({error}). Start it first (see CLAUDE.md).")
     if sql("SELECT value FROM settings WHERE `key` = 'preorder_enabled'") != "1":
         sys.exit("Order form is closed (preorder_enabled != 1). Open it in admin first.")
+    if sql("SELECT COUNT(*) FROM mail_batches WHERE open_type IS NOT NULL") != "0":
+        sys.exit("A mail batch is open (Beställningar: \"Utskick pågår\"). Finish or cancel it in admin first.")
 
 
 # ── flow steps ─────────────────────────────────────────────
@@ -280,16 +283,29 @@ def admin_login() -> tuple[Browser, str]:
     return admin, admin.csrf_token(html)
 
 
-def send_arrival(admin: Browser, token: str) -> None:
+def send_arrival(admin: Browser, token: str) -> int:
     subject, body = template(ARRIVAL_TEMPLATE)
-    admin.request("/admin/ordrar", {"csrf_token": token, "action": "send_info_mail",
-                                    "exclude_sent": "1", "mail_subject": subject, "mail_body": body})
+    return send_batch(admin, token, {"action": "send_info_mail", "exclude_sent": "1",
+                                     "mail_subject": subject, "mail_body": body})
 
 
-def send_reminder(admin: Browser, token: str) -> None:
+def send_reminder(admin: Browser, token: str) -> int:
     subject, body = template(REMINDER_TEMPLATE)
-    admin.request("/admin/ordrar", {"csrf_token": token, "action": "send_reminder_mail",
-                                    "min_days": str(REMINDER_MIN_DAYS), "mail_subject": subject, "mail_body": body})
+    return send_batch(admin, token, {"action": "send_reminder_mail", "min_days": str(REMINDER_MIN_DAYS),
+                                     "mail_subject": subject, "mail_body": body})
+
+
+def send_batch(admin: Browser, token: str, fields: dict) -> int:
+    """One send click, then "Skicka nästa" until the batch is done (dev may hold more orders than one part).
+    Returns the status of the first click: 303 when a batch was sent (PRG), 200 for a form error."""
+    status, _ = admin.request("/admin/ordrar", {"csrf_token": token, **fields}, follow_redirects=False)
+    for _ in range(MAX_BATCH_CLICKS):
+        batch_id = sql("SELECT id FROM mail_batches WHERE open_type IS NOT NULL LIMIT 1")
+        if not batch_id:
+            return status
+        admin.request("/admin/ordrar", {"csrf_token": token, "action": "continue_mail_batch", "batch_id": batch_id},
+                      follow_redirects=False)
+    sys.exit(f"Mail batch still open after {MAX_BATCH_CLICKS} clicks: sends keep failing?")
 
 
 def backdate_own_orders(order_ids: str, days: int) -> None:
@@ -328,7 +344,7 @@ def main() -> None:
 
     print("2. Arrival mail (two clicks)")
     admin, token = admin_login()
-    send_arrival(admin, token)
+    check(send_arrival(admin, token) == 303, "arrival send answers 303 (Post/Redirect/Get)")
     send_arrival(admin, token)
     for customer in customers:
         mails = messages_to(customer["email"])

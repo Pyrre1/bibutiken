@@ -216,6 +216,31 @@
         <a href="?filter=manual_any" class="<?= $filter==='manual_any' ?'active':'' ?>">🔧:✅+❌</a>
     </nav>
 
+    <!-- Open mail batches: sent in parts, resumable at any time -->
+    <?php foreach ($openMailBatches as $openBatch): ?>
+        <?php $openBatchDone = (int) $openBatch['sent_count'] + (int) $openBatch['skipped_count']; ?>
+        <div class="admin-mail-batch">
+            <p>
+                <strong>Utskick pågår (<?= $openBatch['type'] === MailBatch::TYPE_ARRIVAL ? 'varumail' : 'påminnelse' ?>):</strong>
+                <?= Security::e((string) $openBatchDone) ?> av <?= Security::e((string) $openBatch['total_count']) ?> klara,
+                <?= Security::e((string) $openBatch['unclaimed_count']) ?> kvar.
+                Ämne: "<?= Security::e($openBatch['subject']) ?>"
+            </p>
+            <form method="post" style="display:inline">
+                <input type="hidden" name="csrf_token" value="<?= Security::e(Security::csrfToken()) ?>">
+                <input type="hidden" name="action" value="continue_mail_batch">
+                <input type="hidden" name="batch_id" value="<?= Security::e((string) $openBatch['id']) ?>">
+                <button type="submit" class="btn-primary">Skicka nästa <?= BulkMailSender::BATCH_SIZE ?></button>
+            </form>
+            <form method="post" style="display:inline">
+                <input type="hidden" name="csrf_token" value="<?= Security::e(Security::csrfToken()) ?>">
+                <input type="hidden" name="action" value="cancel_mail_batch">
+                <input type="hidden" name="batch_id" value="<?= Security::e((string) $openBatch['id']) ?>">
+                <button type="submit" class="btn-secondary">Avbryt resten</button>
+            </form>
+        </div>
+    <?php endforeach; ?>
+
     <!-- Mail send buttons -->
     <div class="admin-mail-row" style="margin:var(--space-4) 0;display:flex;gap:var(--space-3)">
         <button type="button" class="btn-primary" id="btn-open-info-mail">

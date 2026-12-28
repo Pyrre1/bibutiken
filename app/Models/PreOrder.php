@@ -600,14 +600,7 @@ class PreOrder
     {
         $pdo = Database::getConnection();
 
-        $sql = 'SELECT o.id AS order_id, o.order_number, o.info_sent_at,
-                        c.id AS customer_id, c.name AS customer_name, c.email AS customer_email,
-                        GROUP_CONCAT(DISTINCT p.name, " × ", i.quantity, " st" ORDER BY p.sort_order SEPARATOR "\n") AS vara
-                FROM pre_orders o
-                JOIN customers c ON c.id = o.customer_id
-                JOIN pre_order_items i ON i.pre_order_id = o.id
-                JOIN products p ON p.id = i.product_id
-                WHERE o.is_delivered = 0';
+        $sql = self::MAIL_RECIPIENT_SELECT . ' WHERE o.is_delivered = 0';
 
         if ($excludeAlreadySent) {
             $sql .= ' AND o.info_sent_at IS NULL';
@@ -631,14 +624,7 @@ class PreOrder
 
         $pdo = Database::getConnection();
 
-        $sql = 'SELECT o.id AS order_id, o.order_number,
-                        o.info_sent_at, o.paminnelse_sent_at, o.reminders_count,
-                        c.id AS customer_id, c.name AS customer_name, c.email AS customer_email,
-                        GROUP_CONCAT(DISTINCT p.name, " × ", i.quantity, " st" ORDER BY p.sort_order SEPARATOR "\n") AS vara
-                FROM pre_orders o
-                JOIN customers c ON c.id = o.customer_id
-                JOIN pre_order_items i ON i.pre_order_id = o.id
-                JOIN products p ON p.id = i.product_id
+        $sql = self::MAIL_RECIPIENT_SELECT . '
                 WHERE o.is_delivered = 0
                     AND o.info_sent_at IS NOT NULL
                     AND GREATEST(o.info_sent_at, COALESCE(o.paminnelse_sent_at, o.info_sent_at))
@@ -651,27 +637,37 @@ class PreOrder
         return $stmt->fetchAll();
     }
 
-    public static function markInfoSent(array $orderIds): void
+    /**
+     * Current recipient data for orders still waiting for pickup, keyed by order id.
+     * Read at send time, so a batch uses today's name, address and items.
+     *
+     * @param list<int> $orderIds
+     * @return array<int, array>
+     */
+    public static function getUndeliveredMailRecipientsByIds(array $orderIds): array
     {
-        if (empty($orderIds)) return;
-        $pdo          = Database::getConnection();
+        if ($orderIds === []) return [];
         $placeholders = implode(',', array_fill(0, count($orderIds), '?'));
-        $pdo->prepare("UPDATE pre_orders SET info_sent_at = NOW() WHERE id IN ($placeholders)")
-            ->execute($orderIds);
+        $stmt = Database::getConnection()->prepare(
+            self::MAIL_RECIPIENT_SELECT . " WHERE o.is_delivered = 0 AND o.id IN ($placeholders) GROUP BY o.id, c.id"
+        );
+        $stmt->execute(array_values($orderIds));
+        $recipients = [];
+        foreach ($stmt->fetchAll() as $row) {
+            $recipients[(int) $row['order_id']] = $row;
+        }
+        return $recipients;
     }
 
-    public static function markReminderSent(array $orderIds): void
-    {
-        if (empty($orderIds)) return;
-        $pdo          = Database::getConnection();
-        $placeholders = implode(',', array_fill(0, count($orderIds), '?'));
-        $pdo->prepare(
-            "UPDATE pre_orders
-            SET paminnelse_sent_at = NOW(),
-                reminders_count = reminders_count + 1
-            WHERE id IN ($placeholders)"
-        )->execute($orderIds);
-    }
+    private const MAIL_RECIPIENT_SELECT =
+        'SELECT o.id AS order_id, o.order_number,
+                o.info_sent_at, o.paminnelse_sent_at, o.reminders_count,
+                c.id AS customer_id, c.name AS customer_name, c.email AS customer_email,
+                GROUP_CONCAT(DISTINCT p.name, " × ", i.quantity, " st" ORDER BY p.sort_order SEPARATOR "\n") AS vara
+         FROM pre_orders o
+         JOIN customers c ON c.id = o.customer_id
+         JOIN pre_order_items i ON i.pre_order_id = o.id
+         JOIN products p ON p.id = i.product_id';
 
     // ── Spam protection ────────────────────────────────────────
 

@@ -8,9 +8,9 @@ class AdminOrderController
         require_once __DIR__ . '/../../Models/Product.php';
         require_once __DIR__ . '/../../Models/Settings.php';
         require_once __DIR__ . '/../../Models/Customer.php';
+        require_once __DIR__ . '/../../Models/MailBatch.php';
         require_once __DIR__ . '/../../Core/MailService.php';
-        require_once __DIR__ . '/../../Core/OrderMailVars.php';
-        require_once __DIR__ . '/../../Core/ErrorSummary.php';
+        require_once __DIR__ . '/../../Core/BulkMailSender.php';
         require_once __DIR__ . '/../../Core/RequestInput.php';
 
         Auth::requireLogin();
@@ -95,100 +95,34 @@ class AdminOrderController
                     $excludeSent = isset($_POST['exclude_sent']);
                     $subject     = trim(RequestInput::string($_POST, 'mail_subject'));
                     $body        = trim(RequestInput::string($_POST, 'mail_body'));
-                    $recipients  = PreOrder::getInfoMailRecipients($excludeSent);
 
                     if (empty($subject) || empty($body)) {
                         $error = 'Ämne och brödtext krävs.';
-                    } elseif (empty($recipients)) {
-                        $error = 'Inga mottagare matchade filtren.';
                     } else {
-                        $mailer   = new MailService();
-                        $sent     = 0;
-                        $failed   = 0;
-                        $sentIds  = [];
-                        foreach ($recipients as $r) {
-                            $varaHtml = implode('<br>', array_map('htmlspecialchars', explode("\n", $r['vara'])));
-                            $vars = OrderMailVars::build(
-                                $r['customer_name'],
-                                $r['vara'],
-                                $r['order_number'] ?? ''
-                            );
-                            $bodyHtml = str_replace('{varor}', $varaHtml, nl2br(htmlspecialchars($body)));
-                            try {
-                                $mailer->send(
-                                    $r['customer_email'],
-                                    $r['customer_name'],
-                                    $subject,
-                                    $bodyHtml,
-                                    $body,
-                                    $vars,
-                                    'vinterfoder',
-                                    $r['customer_id'],
-                                    $r['order_id']
-                                );
-                                $sentIds[] = $r['order_id'];
-                                $sent++;
-                            } catch (Throwable $e) {
-                                $failed++;
-                                error_log('send_info_mail failed for order ' . $r['order_id'] . ': ' . ErrorSummary::forLog($e));
-                            }
-                        }
-                        if (!empty($sentIds)) {
-                            PreOrder::markInfoSent($sentIds);
-                        }
-                        $message = "Varumail skickat till {$sent} kunder." . ($failed > 0 ? " {$failed} misslyckades." : '');
+                        $recipients = PreOrder::getInfoMailRecipients($excludeSent);
+                        $error = self::startMailBatch(MailBatch::TYPE_ARRIVAL, $subject, $body, $recipients);
                     }
 
                 } elseif ($action === 'send_reminder_mail') {
                     $minDays    = RequestInput::int($_POST, 'min_days', PreOrder::DEFAULT_DAYS_BETWEEN_MAILS);
                     $subject    = trim(RequestInput::string($_POST, 'mail_subject'));
                     $body       = trim(RequestInput::string($_POST, 'mail_body'));
-                    $tooFewDays = $minDays < PreOrder::MIN_DAYS_BETWEEN_MAILS;
-                    $recipients = $tooFewDays ? [] : PreOrder::getReminderMailRecipients($minDays);
 
-                    if ($tooFewDays) {
+                    if ($minDays < PreOrder::MIN_DAYS_BETWEEN_MAILS) {
                         $error = 'Minsta antal dagar mellan mejlen är ' . PreOrder::MIN_DAYS_BETWEEN_MAILS . '.';
                     } elseif (empty($subject) || empty($body)) {
                         $error = 'Ämne och brödtext krävs.';
-                    } elseif (empty($recipients)) {
-                        $error = 'Inga mottagare matchade filtren.';
                     } else {
-                        $mailer  = new MailService();
-                        $sent    = 0;
-                        $failed  = 0;
-                        $sentIds = [];
-                        foreach ($recipients as $r) {
-                            $varaHtml = implode('<br>', array_map('htmlspecialchars', explode("\n", $r['vara'])));
-                            $vars = OrderMailVars::build(
-                                $r['customer_name'],
-                                $r['vara'],
-                                $r['order_number'] ?? ''
-                            );
-                            $bodyHtml = str_replace('{varor}', $varaHtml, nl2br(htmlspecialchars($body)));
-                            try {
-                                $mailer->send(
-                                    $r['customer_email'],
-                                    $r['customer_name'],
-                                    $subject,
-                                    $bodyHtml,
-                                    $body,
-                                    $vars,
-                                    'vinterfoder',
-                                    $r['customer_id'],
-                                    $r['order_id']
-                                );
-                                $sentIds[] = $r['order_id'];
-                                $sent++;
-                            } catch (Throwable $e) {
-                                $failed++;
-                                error_log('send_reminder_mail failed for order ' . $r['order_id'] . ': ' . ErrorSummary::forLog($e));
-                            }
-                        }
-                        if (!empty($sentIds)) {
-                            PreOrder::markReminderSent($sentIds);
-                        }
-                        $message = "Påminnelse skickat till {$sent} kunder." . ($failed > 0 ? " {$failed} misslyckades." : '');
+                        $recipients = PreOrder::getReminderMailRecipients($minDays);
+                        $error = self::startMailBatch(MailBatch::TYPE_REMINDER, $subject, $body, $recipients);
                     }
+
+                } elseif ($action === 'continue_mail_batch') {
+                    self::sendBatchPartAndRedirect(RequestInput::int($_POST, 'batch_id'));
+
+                } elseif ($action === 'cancel_mail_batch') {
+                    MailBatch::cancel(RequestInput::int($_POST, 'batch_id'));
+                    self::redirectWithMessage('Utskicket avbröts. Resten skickas inte.');
 
                 } elseif ($action === 'delete_order') {
                     $confirmNumber = trim(RequestInput::string($_POST, 'confirm_order_number'));
@@ -222,6 +156,10 @@ class AdminOrderController
         $summary         = PreOrder::getOrderSummaryByProduct();
         $stats           = PreOrder::getOrderStats();
         $preorderEnabled = Settings::get('preorder_enabled', '1') === '1';
+        $openMailBatches = array_filter([
+            MailBatch::findOpen(MailBatch::TYPE_ARRIVAL),
+            MailBatch::findOpen(MailBatch::TYPE_REMINDER),
+        ]);
 
         if (!$message && isset($_GET['msg'])) {
             $message = RequestInput::string($_GET, 'msg');
@@ -251,6 +189,44 @@ class AdminOrderController
         require __DIR__ . '/../../Views/admin/_footer.php';
     }
     
+    /**
+     * Creates the batch and sends its first part (redirects), or returns the error to show.
+     * @param list<array> $recipients
+     */
+    private static function startMailBatch(string $type, string $subject, string $body, array $recipients): string
+    {
+        if (empty($recipients)) {
+            return 'Inga mottagare matchade filtren.';
+        }
+        $batchId = MailBatch::create($type, $subject, $body, array_map('intval', array_column($recipients, 'order_id')));
+        if ($batchId === null) {
+            return 'Ett utskick av samma sort pågår redan. Skicka resten eller avbryt det först.';
+        }
+        self::sendBatchPartAndRedirect($batchId);
+    }
+
+    private static function sendBatchPartAndRedirect(int $batchId): never
+    {
+        $result = (new BulkMailSender(new MailService()))->sendNext($batchId);
+        $batch  = MailBatch::find($batchId);
+        $remaining = $batch === null ? 0 : (int) $batch['unclaimed_count'];
+
+        $message = "Skickat till {$result['sent']} kunder.";
+        if ($result['failed'] > 0)  $message .= " {$result['failed']} misslyckades (försöks igen nästa gång).";
+        if ($result['skipped'] > 0) $message .= " {$result['skipped']} hoppades över (redan hämtade).";
+        if ($remaining > 0 && $batch['open_type'] !== null) {
+            $message .= " {$remaining} kvar: klicka \"Skicka nästa\".";
+        }
+        self::redirectWithMessage($message);
+    }
+
+    /** Post/Redirect/Get: F5 after a send reloads the page instead of posting again. */
+    private static function redirectWithMessage(string $message): never
+    {
+        header('Location: /admin/ordrar?msg=' . urlencode($message), true, 303);
+        exit;
+    }
+
 public static function exportCsv(): void
     {
         require_once __DIR__ . '/../../Models/PreOrder.php';
