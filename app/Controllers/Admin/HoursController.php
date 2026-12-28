@@ -2,11 +2,15 @@
 
 class HoursController
 {
+    private const PLAN_MODES = ['default', 'long', 'week'];
+    private const PLAN_ID_PATTERN = '/^(?:new|\d{1,18})?$/';
+
     public static function index(): void
     {
         require_once __DIR__ . '/../../Models/HoursPlan.php';
         require_once __DIR__ . '/../../Core/HoursResolver.php';
         require_once __DIR__ . '/../../Core/DateHelper.php';
+        require_once __DIR__ . '/../../Core/RequestInput.php';
 
         Auth::requireLogin();
 
@@ -16,8 +20,8 @@ class HoursController
 
         [[$currentYear, $currentWeek], [$nextYear, $nextWeek]] = DateHelper::thisAndNextWeek(new DateTime());
 
-        $mode      = $_GET['mode'] ?? 'view';
-        $editId    = $_GET['id'] ?? null;
+        $mode      = RequestInput::string($_GET, 'mode', 'view');
+        $editId    = self::planIdOrNew(RequestInput::string($_GET, 'id'), 'id');
         $message   = null;
         $error     = null;
         $plan      = null;
@@ -28,14 +32,19 @@ class HoursController
             if (!Security::validateCsrf($_POST['csrf_token'] ?? null)) {
                 $error = 'Ogiltig begäran, försök igen.';
             } else {
-                $action = $_POST['action'] ?? 'save_plan';
+                $action = RequestInput::string($_POST, 'action', 'save_plan');
 
                 if ($action === 'activate_long') {
-                    $id = (int) ($_POST['id'] ?? 0);
-                    HoursPlan::setActiveLongTerm($id);
+                    $id        = RequestInput::int($_POST, 'id');
                     $activated = HoursPlan::getById($id);
-                    $name = $activated['header_text'] !== '' ? $activated['header_text'] : 'periodplan';
-                    $message = "Periodplan \"{$name}\" aktiverad.";
+                    // Deleted in another tab is a real case, not tampering: say so instead of a 400.
+                    if ($activated === null || $activated['type'] !== 'long_term') {
+                        $error = 'Periodplanen finns inte längre.';
+                    } else {
+                        HoursPlan::setActiveLongTerm($id);
+                        $name    = $activated['header_text'] !== '' ? $activated['header_text'] : 'periodplan';
+                        $message = "Periodplan \"{$name}\" aktiverad.";
+                    }
                     $mode = 'view';
 
                 } elseif ($action === 'deactivate_long') {
@@ -44,38 +53,48 @@ class HoursController
                     $mode = 'view';
 
                 } elseif ($action === 'delete_long') {
-                    HoursPlan::deleteLongTerm((int) ($_POST['id'] ?? 0));
+                    HoursPlan::deleteLongTerm(RequestInput::int($_POST, 'id'));
                     $message = 'Periodplanen togs bort.';
                     $mode = 'view';
 
                 } elseif ($action === 'delete_week') {
-                    HoursPlan::deleteWeekSpecific((int) ($_POST['id'] ?? 0));
+                    HoursPlan::deleteWeekSpecific(RequestInput::int($_POST, 'id'));
                     $message = 'Veckoplanen togs bort.';
                     $mode = 'view';
 
                 } elseif ($action === 'save_plan') {
-                    $postMode = $_POST['mode'] ?? 'default';
-                    $postId   = trim($_POST['plan_id'] ?? '');
+                    $postMode = RequestInput::string($_POST, 'mode', 'default');
+                    if (!in_array($postMode, self::PLAN_MODES, true)) {
+                        throw new BadRequestException("Unknown mode {$postMode}");
+                    }
+                    $postId = self::planIdOrNew(trim(RequestInput::string($_POST, 'plan_id')), 'plan_id');
+                    // The default plan always exists: the form always sends its id.
+                    if ($postMode === 'default' && !ctype_digit($postId)) {
+                        throw new BadRequestException('Default plan needs a plan_id');
+                    }
 
                     $fields = [
-                        'header_text' => trim($_POST['header_text'] ?? ''),
-                        'free_text_1' => trim($_POST['free_text_1'] ?? ''),
-                        'free_text_2' => trim($_POST['free_text_2'] ?? ''),
+                        'header_text' => trim(RequestInput::string($_POST, 'header_text')),
+                        'free_text_1' => trim(RequestInput::string($_POST, 'free_text_1')),
+                        'free_text_2' => trim(RequestInput::string($_POST, 'free_text_2')),
                     ];
 
                     $days = [];
-                    $validationErrors = [];
+                    $validationErrors = self::textLengthErrors($fields);
                     for ($d = 1; $d <= 7; $d++) {
                         $isOpen      = isset($_POST["open_{$d}"]);
-                        $openHour    = $_POST["open_hour_{$d}"] ?? '';
-                        $openMinute  = $_POST["open_minute_{$d}"] ?? '';
-                        $closeHour   = $_POST["close_hour_{$d}"] ?? '';
-                        $closeMinute = $_POST["close_minute_{$d}"] ?? '';
+                        $openHour    = self::timeOption($_POST, "open_hour_{$d}", HoursPlan::HOUR_OPTIONS);
+                        $openMinute  = self::timeOption($_POST, "open_minute_{$d}", HoursPlan::MINUTE_OPTIONS);
+                        $closeHour   = self::timeOption($_POST, "close_hour_{$d}", HoursPlan::HOUR_OPTIONS);
+                        $closeMinute = self::timeOption($_POST, "close_minute_{$d}", HoursPlan::MINUTE_OPTIONS);
                         $openTime    = ($openHour !== '' && $openMinute !== '') ? "{$openHour}:{$openMinute}" : '';
                         $closeTime   = ($closeHour !== '' && $closeMinute !== '') ? "{$closeHour}:{$closeMinute}" : '';
 
                         if ($isOpen && ($openTime === '' || $closeTime === '')) {
                             $validationErrors[] = "Ange både öppnings- och stängningstid för {$dayNames[$d]}, eller markera dagen som stängd.";
+                        } elseif ($isOpen && $openTime >= $closeTime) {
+                            // Zero-padded HH:MM, so string order is time order.
+                            $validationErrors[] = "Öppningstiden måste vara före stängningstiden för {$dayNames[$d]}.";
                         }
 
                         $days[] = [
@@ -92,8 +111,8 @@ class HoursController
                         $validationErrors[] = 'Planen är helt tom — ange minst en öppningsdag eller fyll i ett textfält innan du sparar.';
                     }
 
-                    $weekNumber = $postMode === 'week' ? (int) ($_POST['week_number'] ?? 0) : null;
-                    $weekYear   = $postMode === 'week' ? (int) ($_POST['week_year'] ?? 0) : null;
+                    $weekNumber = $postMode === 'week' ? RequestInput::int($_POST, 'week_number') : null;
+                    $weekYear   = $postMode === 'week' ? RequestInput::int($_POST, 'week_year') : null;
 
                     if ($postMode === 'week' && ($weekNumber < 1 || $weekNumber > 53 || $weekYear < 2000)) {
                         $validationErrors[] = 'Ange ett giltigt veckonummer och år.';
@@ -181,7 +200,7 @@ class HoursController
                 $activePlan  = HoursResolver::resolveForWeek($currentWeek, $currentYear);
                 $nextWeekPlan = HoursResolver::resolveForWeek($nextWeek, $nextYear);
                 $nextDiffers  = $activePlan && $nextWeekPlan && ($nextWeekPlan['id'] !== $activePlan['id'] || $nextWeekPlan['type'] !== $activePlan['type']);
-                $previewNext  = isset($_GET['preview']) && $_GET['preview'] === 'next';
+                $previewNext  = RequestInput::string($_GET, 'preview') === 'next';
                 $displayPlan  = $previewNext ? $nextWeekPlan : $activePlan;
 
             } elseif ($mode === 'default') {
@@ -196,7 +215,7 @@ class HoursController
                         $activePlan = HoursResolver::resolveForWeek($currentWeek, $currentYear);
                         $nextWeekPlan = HoursResolver::resolveForWeek($nextWeek, $nextYear);
                         $nextDiffers  = $activePlan && $nextWeekPlan && ($nextWeekPlan['id'] !== $activePlan['id'] || $nextWeekPlan['type'] !== $activePlan['type']);
-                        $previewNext  = isset($_GET['preview']) && $_GET['preview'] === 'next';
+                        $previewNext  = RequestInput::string($_GET, 'preview') === 'next';
                         $displayPlan  = $previewNext ? $nextWeekPlan : $activePlan;
                     } else {
                         $plan = HoursPlan::blankPlan('long_term');
@@ -226,5 +245,48 @@ class HoursController
         require __DIR__ . '/../../Views/admin/_header.php';
         require __DIR__ . '/../../Views/admin/oppettider.php';
         require __DIR__ . '/../../Views/admin/_footer.php';
+    }
+
+    /** '' (none), 'new', or a plan id as digits; the forms and links send nothing else. */
+    private static function planIdOrNew(string $raw, string $key): string
+    {
+        if (preg_match(self::PLAN_ID_PATTERN, $raw) !== 1) {
+            throw new BadRequestException("Field '{$key}' must be empty, 'new' or a plan id");
+        }
+        return $raw;
+    }
+
+    /**
+     * '' when missing (the caller asks for both times), else one of the select's options.
+     * @param array<string, mixed> $post
+     * @param list<string> $options
+     */
+    private static function timeOption(array $post, string $key, array $options): string
+    {
+        $value = RequestInput::string($post, $key);
+        if ($value !== '' && !in_array($value, $options, true)) {
+            throw new BadRequestException("Field '{$key}' is not a select option");
+        }
+        return $value;
+    }
+
+    /**
+     * @param array{header_text: string, free_text_1: string, free_text_2: string} $fields
+     * @return list<string>
+     */
+    private static function textLengthErrors(array $fields): array
+    {
+        $limits = [
+            'header_text' => ['Namn / Rubrik', HoursPlan::HEADER_TEXT_MAX_LENGTH],
+            'free_text_1' => ['Fritext 1', HoursPlan::FREE_TEXT_MAX_LENGTH],
+            'free_text_2' => ['Fritext 2', HoursPlan::FREE_TEXT_MAX_LENGTH],
+        ];
+        $errors = [];
+        foreach ($limits as $key => [$label, $maxLength]) {
+            if (mb_strlen($fields[$key]) > $maxLength) {
+                $errors[] = "{$label} får vara högst {$maxLength} tecken.";
+            }
+        }
+        return $errors;
     }
 }

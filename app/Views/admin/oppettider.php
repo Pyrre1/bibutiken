@@ -99,11 +99,11 @@
                 <?php endif; ?>
 
                 <label>Namn / Rubrik
-                    <input type="text" name="header_text" value="<?= Security::e($plan['header_text'] ?? '') ?>">
+                    <input type="text" name="header_text" maxlength="<?= HoursPlan::HEADER_TEXT_MAX_LENGTH ?>" value="<?= Security::e($plan['header_text'] ?? '') ?>">
                 </label>
                 <br>
                 <label>Fritext 1
-                    <textarea name="free_text_1"><?= Security::e($plan['free_text_1'] ?? '') ?></textarea>
+                    <textarea name="free_text_1" maxlength="<?= HoursPlan::FREE_TEXT_MAX_LENGTH ?>"><?= Security::e($plan['free_text_1'] ?? '') ?></textarea>
                 </label>
 
                 <table class="hours-days-table">
@@ -130,13 +130,13 @@
                             <td>
                                 <span class="time-pair">
                                     <select name="open_hour_<?= $d ?>">
-                                        <?php for ($h = 10; $h < 21; $h++): $hh = sprintf('%02d', $h); ?>
+                                        <?php foreach (HoursPlan::HOUR_OPTIONS as $hh): ?>
                                             <option value="<?= $hh ?>" <?= $openHour === $hh ? 'selected' : '' ?>><?= $hh ?></option>
-                                        <?php endfor; ?>
+                                        <?php endforeach; ?>
                                     </select>
                                     <span class="time-sep">:</span>
                                     <select name="open_minute_<?= $d ?>">
-                                        <?php foreach (['00','15','30','45'] as $mm): ?>
+                                        <?php foreach (HoursPlan::MINUTE_OPTIONS as $mm): ?>
                                             <option value="<?= $mm ?>" <?= $openMinute === $mm ? 'selected' : '' ?>><?= $mm ?></option>
                                         <?php endforeach; ?>
                                     </select>
@@ -145,13 +145,13 @@
                             <td>
                                 <span class="time-pair">
                                     <select name="close_hour_<?= $d ?>">
-                                        <?php for ($h = 10; $h < 21; $h++): $hh = sprintf('%02d', $h); ?>
+                                        <?php foreach (HoursPlan::HOUR_OPTIONS as $hh): ?>
                                             <option value="<?= $hh ?>" <?= $closeHour === $hh ? 'selected' : '' ?>><?= $hh ?></option>
-                                        <?php endfor; ?>
+                                        <?php endforeach; ?>
                                     </select>
                                     <span class="time-sep">:</span>
                                     <select name="close_minute_<?= $d ?>">
-                                        <?php foreach (['00','15','30','45'] as $mm): ?>
+                                        <?php foreach (HoursPlan::MINUTE_OPTIONS as $mm): ?>
                                             <option value="<?= $mm ?>" <?= $closeMinute === $mm ? 'selected' : '' ?>><?= $mm ?></option>
                                         <?php endforeach; ?>
                                     </select>
@@ -165,7 +165,7 @@
                 <p class="hint"><em>Lämna alla dagar omarkerade för en plan utan fasta tider (t.ex. "ring oss") — fritext 2 nedan kan förklara det på den publika sidan.</em></p>
 
                 <label>Fritext 2
-                    <textarea name="free_text_2"><?= Security::e($plan['free_text_2'] ?? '') ?></textarea>
+                    <textarea name="free_text_2" maxlength="<?= HoursPlan::FREE_TEXT_MAX_LENGTH ?>"><?= Security::e($plan['free_text_2'] ?? '') ?></textarea>
                 </label>
 
                 <div class="form-submit-row">

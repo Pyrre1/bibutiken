@@ -4,6 +4,14 @@ require_once __DIR__ . '/../Core/Database.php';
 
 class HoursPlan
 {
+    /** Column size in db/001 (characters): longer text is a strict-mode error. */
+    public const HEADER_TEXT_MAX_LENGTH = 255;
+    /** Shop text, not the column limit: TEXT holds 64 KB, 2000 characters stay far below it. */
+    public const FREE_TEXT_MAX_LENGTH = 2000;
+    /** The admin time selects offer only these; the controller rejects anything else. */
+    public const HOUR_OPTIONS = ['10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20'];
+    public const MINUTE_OPTIONS = ['00', '15', '30', '45'];
+
     public static function getDefault(): ?array
     {
         $pdo = Database::getConnection();
