@@ -8,6 +8,7 @@ class AdminMailController
     {
         require_once __DIR__ . '/../../Core/MailService.php';
         require_once __DIR__ . '/../../Core/OrderMailVars.php';
+        require_once __DIR__ . '/../../Core/RequestInput.php';
 
         Auth::requireLogin();
 
@@ -23,14 +24,14 @@ class AdminMailController
             if (!Security::validateCsrf($_POST['csrf_token'] ?? null)) {
                 $error = 'Ogiltig begäran, försök igen.';
             } else {
-                $action = $_POST['action'] ?? '';
+                $action = RequestInput::string($_POST, 'action');
 
                 if ($action === 'save_template') {
-                    $id      = (int)($_POST['template_id'] ?? 0);
-                    $namn    = trim($_POST['namn']     ?? '');
-                    $amne    = trim($_POST['amne']     ?? '');
-                    $brodtext = trim($_POST['brodtext'] ?? '');
-                    $roll    = trim($_POST['roll']     ?? '');
+                    $id       = RequestInput::int($_POST, 'template_id');
+                    $namn     = trim(RequestInput::string($_POST, 'namn'));
+                    $amne     = trim(RequestInput::string($_POST, 'amne'));
+                    $brodtext = trim(RequestInput::string($_POST, 'brodtext'));
+                    $roll     = trim(RequestInput::string($_POST, 'roll'));
                     $unknownPlaceholders = OrderMailVars::unknownPlaceholders($amne . "\n" . $brodtext);
 
                     if ($namn === '' || $amne === '' || $brodtext === '' || $roll === '') {
@@ -69,7 +70,7 @@ class AdminMailController
                     }
 
                 } elseif ($action === 'delete_template') {
-                    $id = (int)($_POST['template_id'] ?? 0);
+                    $id = RequestInput::int($_POST, 'template_id');
                     if ($id > 0) {
                         $pdo->prepare('DELETE FROM mail_templates WHERE id = ?')->execute([$id]);
                         $message = 'Mall borttagen.';
