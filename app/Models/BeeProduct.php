@@ -4,6 +4,12 @@ require_once __DIR__ . '/../Core/Database.php';
 
 class BeeProduct
 {
+    /** Column sizes in db/014 (characters): longer text is a strict-mode error. */
+    public const SIZE_MAX_LENGTH = 100;
+    public const NAME_MAX_LENGTH = 255;
+    /** Shop text, not the column limit: TEXT holds 64 KB, 2000 characters stay far below it. */
+    public const DESCRIPTION_MAX_LENGTH = 2000;
+
     // ── Types ────────────────────────────────────────────────
 
     public static function getAllTypes(): array

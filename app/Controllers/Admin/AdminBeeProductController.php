@@ -5,51 +5,39 @@ class AdminBeeProductController
     public static function index(): void
     {
         require_once __DIR__ . '/../../Models/BeeProduct.php';
+        require_once __DIR__ . '/../../Core/RequestInput.php';
 
         Auth::requireLogin();
 
         $message = null;
         $error   = null;
-        $action  = $_POST['action'] ?? null;
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!Security::validateCsrf($_POST['csrf_token'] ?? null)) {
                 $error = 'Ogiltig begäran, försök igen.';
             } else {
-                $id = (int) ($_POST['product_id'] ?? 0);
+                $action = RequestInput::string($_POST, 'action');
+                $id     = RequestInput::int($_POST, 'product_id');
 
                 if ($action === 'create') {
-                    $typeId      = (int) ($_POST['type_id'] ?? 0);
-                    $size        = trim($_POST['size'] ?? '');
-                    $name        = trim($_POST['name'] ?? '');
-                    $description = trim($_POST['description'] ?? '') ?: null;
-                    $priceOre    = (int) round(
-                        (float) str_replace(',', '.', $_POST['price_kr'] ?? '0') * 100
-                    );
-                    if ($typeId <= 0 || $size === '' || $name === '' || $priceOre <= 0) {
-                        $error = 'Fyll i typ, storlek, namn och ett giltigt pris.';
-                    } else {
-                        BeeProduct::create($typeId, $size, $name, $description, $priceOre);
+                    [$fields, $error] = self::readProductFields($_POST);
+                    if ($error === null) {
+                        BeeProduct::create(...$fields);
                         $message = 'Produkt skapad.';
                     }
 
                 } elseif ($action === 'update') {
-                    $typeId      = (int) ($_POST['type_id'] ?? 0);
-                    $size        = trim($_POST['size'] ?? '');
-                    $name        = trim($_POST['name'] ?? '');
-                    $description = trim($_POST['description'] ?? '') ?: null;
-                    $priceOre    = (int) round(
-                        (float) str_replace(',', '.', $_POST['price_kr'] ?? '0') * 100
-                    );
-                    if ($id <= 0 || $typeId <= 0 || $size === '' || $name === '' || $priceOre <= 0) {
+                    [$fields, $error] = self::readProductFields($_POST);
+                    if ($error === null && $id <= 0) {
                         $error = 'Fyll i alla fält.';
-                    } else {
-                        BeeProduct::update($id, $typeId, $size, $name, $description, $priceOre);
+                    }
+                    if ($error === null) {
+                        BeeProduct::update($id, ...$fields);
                         $message = 'Produkt uppdaterad.';
                     }
 
                 } elseif ($action === 'toggle_active') {
-                    $active = (bool) (int) ($_POST['active'] ?? 0);
+                    $active = RequestInput::int($_POST, 'active') !== 0;
                     BeeProduct::setActive($id, $active);
 
                 } elseif ($action === 'delete') {
@@ -57,7 +45,7 @@ class AdminBeeProductController
                     $message = 'Produkt borttagen.';
 
                 } elseif ($action === 'reorder') {
-                    $ids = array_map('intval', $_POST['ordered_ids'] ?? []);
+                    $ids = array_values(RequestInput::intList($_POST, 'ordered_ids'));
                     if (!empty($ids)) {
                         BeeProduct::updateSortOrder($ids);
                     }
@@ -78,5 +66,44 @@ class AdminBeeProductController
         require __DIR__ . '/../../Views/admin/_header.php';
         require __DIR__ . '/../../Views/admin/biprodukter.php';
         require __DIR__ . '/../../Views/admin/_footer.php';
+    }
+
+    /**
+     * Fields shared by create and update, in BeeProduct::create argument order.
+     * @param array<string, mixed> $post
+     * @return array{array{int, string, string, ?string, int}, ?string} fields, form error (null = valid)
+     */
+    private static function readProductFields(array $post): array
+    {
+        $typeId      = self::knownTypeId(RequestInput::int($post, 'type_id'));
+        $size        = trim(RequestInput::string($post, 'size'));
+        $name        = trim(RequestInput::string($post, 'name'));
+        $description = trim(RequestInput::string($post, 'description'));
+        $priceOre    = RequestInput::priceOre($post, 'price_kr');
+        $fields      = [$typeId, $size, $name, $description ?: null, $priceOre ?? 0];
+
+        if ($typeId <= 0 || $size === '' || $name === '' || $priceOre === null || $priceOre <= 0) {
+            return [$fields, 'Fyll i typ, storlek, namn och ett giltigt pris.'];
+        }
+        if (mb_strlen($size) > BeeProduct::SIZE_MAX_LENGTH) {
+            return [$fields, 'Storlek får vara högst ' . BeeProduct::SIZE_MAX_LENGTH . ' tecken.'];
+        }
+        if (mb_strlen($name) > BeeProduct::NAME_MAX_LENGTH) {
+            return [$fields, 'Namn får vara högst ' . BeeProduct::NAME_MAX_LENGTH . ' tecken.'];
+        }
+        if (mb_strlen($description) > BeeProduct::DESCRIPTION_MAX_LENGTH) {
+            return [$fields, 'Beskrivning får vara högst ' . BeeProduct::DESCRIPTION_MAX_LENGTH . ' tecken.'];
+        }
+        return [$fields, null];
+    }
+
+    /** 0 = nothing chosen (a form error). Any other id comes from the type select, so unknown = tampered. */
+    private static function knownTypeId(int $typeId): int
+    {
+        $knownIds = array_map('intval', array_column(BeeProduct::getAllTypes(), 'id'));
+        if ($typeId !== 0 && !in_array($typeId, $knownIds, true)) {
+            throw new BadRequestException("Unknown type_id {$typeId}");
+        }
+        return $typeId;
     }
 }

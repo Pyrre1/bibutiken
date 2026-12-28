@@ -46,13 +46,13 @@ foreach ($products as $p) {
                         <!-- Name -->
                         <td>
                             <span class="item-display"><?= Security::e($p['name']) ?></span>
-                            <input class="item-edit" type="text" name="name"
+                            <input class="item-edit" type="text" name="name" maxlength="<?= BeeProduct::NAME_MAX_LENGTH ?>"
                                 value="<?= Security::e($p['name']) ?>" style="display:none">
                         </td>
                         <!-- Size -->
                         <td>
                             <span class="item-display"><?= Security::e($p['size']) ?></span>
-                            <input class="item-edit" type="text" name="size"
+                            <input class="item-edit" type="text" name="size" maxlength="<?= BeeProduct::SIZE_MAX_LENGTH ?>"
                                 value="<?= Security::e($p['size']) ?>" style="display:none; width:90px">
                         </td>
                         <!-- Description -->
@@ -60,7 +60,7 @@ foreach ($products as $p) {
                             <span class="item-display lp-desc-display">
                                 <?= Security::e($p['description'] ?? '-') ?>
                             </span>
-                            <textarea class="item-edit" name="description"
+                            <textarea class="item-edit" name="description" maxlength="<?= BeeProduct::DESCRIPTION_MAX_LENGTH ?>"
                                     rows="2" style="display:none"><?= Security::e($p['description'] ?? '') ?></textarea>
                         </td>
                         <!-- Price -->
@@ -159,17 +159,17 @@ foreach ($products as $p) {
             </div>
             <div class="lp-add-field">
                 <label for="lp-size">Storlek</label>
-                <input type="text" id="lp-size" name="size"
+                <input type="text" id="lp-size" name="size" maxlength="<?= BeeProduct::SIZE_MAX_LENGTH ?>"
                     placeholder="t.ex. 500 g" required>
             </div>
             <div class="lp-add-field lp-add-field--name">
                 <label for="lp-name">Namn</label>
-                <input type="text" id="lp-name" name="name"
+                <input type="text" id="lp-name" name="name" maxlength="<?= BeeProduct::NAME_MAX_LENGTH ?>"
                     placeholder="t.ex. Sommarhonung" required>
             </div>
             <div class="lp-add-field lp-add-field--desc">
                 <label for="lp-desc">Beskrivning <span class="hint-inline">(valfri)</span></label>
-                <textarea id="lp-desc" name="description" rows="2"></textarea>
+                <textarea id="lp-desc" name="description" rows="2" maxlength="<?= BeeProduct::DESCRIPTION_MAX_LENGTH ?>"></textarea>
             </div>
             <div class="lp-add-field">
                 <label for="lp-price">Pris (kr)</label>
