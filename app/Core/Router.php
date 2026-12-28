@@ -13,6 +13,7 @@ class Router
         '/avregistrera'              => [UnsubscribeController::class,        'index'],
         '/avregistrera/direkt'       => [UnsubscribeController::class,        'oneClick'],
         '/prenumerera'               => [SubscribeController::class,          'index'],
+        '/paminnelse/bekrafta'       => [SubscribeController::class,          'confirmReminder'],
         '/admin'                     => [DashboardController::class,          'index'],
         '/admin/'                    => [DashboardController::class,          'index'],
         '/admin/login'               => [LoginController::class,              'index'],

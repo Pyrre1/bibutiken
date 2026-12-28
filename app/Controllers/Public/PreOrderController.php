@@ -8,7 +8,10 @@ class PreOrderController
     /** Carries the order number across the redirect after a successful order (Post/Redirect/Get). */
     private const SUCCESS_ORDER_NUMBER_SESSION_KEY = 'preorder_success_order_number';
     private const FORM_PATH = '/vinterfoder';
-    private const REMINDER_SUCCESS_MESSAGE = 'Du kommer få ett mejl när beställningen öppnar.';
+    private const REMINDER_SUCCESS_MESSAGE = 'Tack! Vi har skickat ett mejl till dig: klicka på länken i mejlet för att bekräfta. '
+        . 'Först då får du mejl när beställningen öppnar.';
+    private const REMINDER_SEND_FAILED_MESSAGE = 'Vi kunde inte skicka mejlet just nu. Försök igen om en stund.';
+    private const SECONDS_PER_DAY = 86400;
     private const SEASON_ROLE = 'vinterfoder';
     private const SUBSCRIBE_PATH = '/prenumerera';
     private const RESUBSCRIBE_QUESTION = 'Vill du få mejl när beställningen öppnar nästa år?';
@@ -25,6 +28,8 @@ class PreOrderController
         require_once __DIR__ . '/../../Core/OrderMailVars.php';
         require_once __DIR__ . '/../../Core/ErrorSummary.php';
         require_once __DIR__ . '/../../Core/CustomerInput.php';
+        require_once __DIR__ . '/../../Core/ReminderConfirmMail.php';
+        require_once __DIR__ . '/../../Models/ReminderConfirmation.php';
 
         $pageTitle    = 'Förbeställning';
         $activePage   = 'preorder';
@@ -153,6 +158,8 @@ class PreOrderController
     /**
      * Stops a script from filling the customer list with addresses that later get the
      * season-opening mail. Shares the order form's spam checks and rate-limit table.
+     * Double opt-in (28b): only a confirmation link is mailed; the customer is added on confirm.
+     * The same answer whether a mail was sent or held back by the resend limit (no hint either way).
      *
      * @return array{0: ?string, 1: ?string} [success message, error message]
      */
@@ -175,8 +182,30 @@ class PreOrderController
 
         // Recorded only after validation, so a typo does not use up the hourly limit.
         PreOrder::recordAttempt(PreOrder::hashIp());
-        Customer::findOrCreateCustomer($name, $email, 'vinterfoder');
+
+        $config    = require __DIR__ . '/../../../config/config.php';
+        $secretKey = $config['mail']['secret_key'];
+        if (!ReminderConfirmation::claimSendSlot($email, $secretKey)) {
+            return [self::REMINDER_SUCCESS_MESSAGE, null];
+        }
+        try {
+            self::sendReminderConfirmation($name, $email, $config);
+        } catch (RuntimeException $e) {
+            ReminderConfirmation::releaseSendSlot($email, $secretKey);
+            error_log('Reminder confirmation email failed: ' . ErrorSummary::forLog($e));
+            return [null, self::REMINDER_SEND_FAILED_MESSAGE];
+        }
         return [self::REMINDER_SUCCESS_MESSAGE, null];
+    }
+
+    /** No customer id and no role: no unsubscribe footer, nobody is on a list yet. */
+    private static function sendReminderConfirmation(string $name, string $email, array $config): void
+    {
+        $expiresAt = time() + ReminderConfirmMail::LINK_VALID_DAYS * self::SECONDS_PER_DAY;
+        $mail = ReminderConfirmMail::build($email, $name, $expiresAt, $config['app']['url'], $config['mail']['secret_key']);
+
+        require_once __DIR__ . '/../../Core/MailService.php';
+        (new MailService())->send($email, $name, $mail['subject'], $mail['html'], $mail['plain'], ['namn' => $name]);
     }
 
     /**

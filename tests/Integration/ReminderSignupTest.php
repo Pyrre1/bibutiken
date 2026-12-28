@@ -3,6 +3,7 @@
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use PHPUnit\Framework\TestCase;
 
+require_once __DIR__ . '/MailpitClient.php';
 require_once __DIR__ . '/../../app/Controllers/Public/PreOrderController.php';
 require_once __DIR__ . '/../../app/Core/Database.php';
 require_once __DIR__ . '/../../app/Models/Settings.php';
@@ -11,14 +12,19 @@ require_once __DIR__ . '/../../app/Core/Security.php';
 require_once __DIR__ . '/../../app/Core/SiteEmails.php';
 
 /**
- * Reminder sign-up on the closed winter feed page.
- * Needs the local test database. Every test is rolled back.
+ * Reminder sign-up on the closed winter feed page. Double opt-in (28b): the form only
+ * sends a confirmation link; the customer is added when the link is confirmed.
+ * Needs the bibdev stack. Every test is rolled back, Mailpit messages deleted.
  * Separate processes: the header includes _banners.php with require_once (once per process).
  */
 #[RunTestsInSeparateProcesses]
 final class ReminderSignupTest extends TestCase
 {
+    use MailpitClient;
+
     private const TEST_DATABASE = 'bibdev';
+    private const MAILPIT_HOST = 'mailpit';
+    private const SUCCESS_TEXT = 'klicka på länken i mejlet';
     private const CSRF_TOKEN = 'test-csrf-token';
     private const TEST_IP = '192.0.2.99'; // TEST-NET-1, never a real visitor
     private const FIRST_EMAIL = 'reminder-test-first@example.invalid';
@@ -28,8 +34,8 @@ final class ReminderSignupTest extends TestCase
 
     protected function setUp(): void
     {
-        if (getenv('DB_NAME') !== self::TEST_DATABASE) {
-            self::markTestSkipped('Requires DB_NAME=' . self::TEST_DATABASE);
+        if (getenv('DB_NAME') !== self::TEST_DATABASE || getenv('MAIL_SMTP_HOST') !== self::MAILPIT_HOST) {
+            self::markTestSkipped('Requires DB_NAME=' . self::TEST_DATABASE . ' and MAIL_SMTP_HOST=' . self::MAILPIT_HOST);
         }
         Database::getConnection()->beginTransaction();
         Settings::set('preorder_enabled', '0');
@@ -45,6 +51,10 @@ final class ReminderSignupTest extends TestCase
         $_POST = $_SESSION = [];
         if (getenv('DB_NAME') === self::TEST_DATABASE) {
             Database::getConnection()->rollBack();
+            $this->deleteMessagesTo(self::FIRST_EMAIL);
+            for ($i = 1; $i <= PreOrder::SUBMITS_PER_IP_PER_HOUR + 1; $i++) {
+                $this->deleteMessagesTo(sprintf(self::EMAIL_PATTERN, $i));
+            }
         }
     }
 
@@ -57,12 +67,38 @@ final class ReminderSignupTest extends TestCase
         self::assertSame(0, $this->countCustomers(self::FIRST_EMAIL));
     }
 
-    public function testSignupWithValidCsrfCreatesCustomer(): void
+    /** Anyone can type any address: nothing is stored until the inbox owner confirms. */
+    public function testSignupSendsConfirmationAndCreatesNoCustomer(): void
     {
         $page = $this->signUp(self::FIRST_EMAIL, self::CSRF_TOKEN);
 
-        self::assertStringContainsString('Du kommer få ett mejl', $page);
-        self::assertSame(1, $this->countCustomers(self::FIRST_EMAIL));
+        self::assertStringContainsString(self::SUCCESS_TEXT, $page);
+        self::assertSame(0, $this->countCustomers(self::FIRST_EMAIL));
+        self::assertSame(1, $this->countMailLog(self::FIRST_EMAIL));
+        self::assertStringContainsString('/paminnelse/bekrafta?', $this->messageText($this->messagesTo(self::FIRST_EMAIL)[0]['ID']));
+    }
+
+    /** Repeated sign-ups of someone else's address must not flood that inbox. Same page: no hint. */
+    public function testSecondSignupWithinResendWindowSendsNoMail(): void
+    {
+        $this->signUp(self::FIRST_EMAIL, self::CSRF_TOKEN);
+
+        $page = $this->signUp(' ' . strtoupper(self::FIRST_EMAIL), self::CSRF_TOKEN);
+
+        self::assertStringContainsString(self::SUCCESS_TEXT, $page);
+        self::assertSame(1, $this->countMailLog(self::FIRST_EMAIL));
+    }
+
+    /** The throttle row is all that is stored: HMAC(email), never the address itself. */
+    public function testThrottleStoresNoPlainAddress(): void
+    {
+        $this->signUp(self::FIRST_EMAIL, self::CSRF_TOKEN);
+
+        $stmt = Database::getConnection()->query('SELECT email_hmac FROM reminder_confirm_sent');
+        $stored = $stmt->fetchAll(PDO::FETCH_COLUMN);
+        self::assertNotContains(self::FIRST_EMAIL, $stored);
+        self::assertNotContains(hash('sha256', self::FIRST_EMAIL), $stored);
+        self::assertNotEmpty($stored);
     }
 
     /** A shared IP (mobile network, household) gets several sign-ups; a script filling the list does not. */
@@ -70,7 +106,7 @@ final class ReminderSignupTest extends TestCase
     {
         for ($i = 1; $i <= PreOrder::SUBMITS_PER_IP_PER_HOUR; $i++) {
             $page = $this->signUp(sprintf(self::EMAIL_PATTERN, $i), self::CSRF_TOKEN);
-            self::assertStringContainsString('Du kommer få ett mejl', $page, "sign-up $i");
+            self::assertStringContainsString(self::SUCCESS_TEXT, $page, "sign-up $i");
         }
 
         $overLimitEmail = sprintf(self::EMAIL_PATTERN, PreOrder::SUBMITS_PER_IP_PER_HOUR + 1);
@@ -78,7 +114,7 @@ final class ReminderSignupTest extends TestCase
 
         self::assertStringContainsString('från ditt nätverk', $page);
         self::assertStringContainsString(Security::e(SiteEmails::contact()), $page);
-        self::assertSame(0, $this->countCustomers($overLimitEmail));
+        self::assertSame(0, $this->countMailLog($overLimitEmail));
     }
 
     public function testInvalidInputDoesNotUseUpRateLimit(): void
@@ -88,7 +124,7 @@ final class ReminderSignupTest extends TestCase
         }
         $page = $this->signUp(self::FIRST_EMAIL, self::CSRF_TOKEN);
 
-        self::assertStringContainsString('Du kommer få ett mejl', $page);
+        self::assertStringContainsString(self::SUCCESS_TEXT, $page);
     }
 
     /** The bot sees the normal success text, so it learns nothing about the trap. */
@@ -96,8 +132,9 @@ final class ReminderSignupTest extends TestCase
     {
         $page = $this->signUp(self::FIRST_EMAIL, self::CSRF_TOKEN, ['website' => 'https://spam.invalid']);
 
-        self::assertStringContainsString('Du kommer få ett mejl', $page);
+        self::assertStringContainsString(self::SUCCESS_TEXT, $page);
         self::assertSame(0, $this->countCustomers(self::FIRST_EMAIL));
+        self::assertSame(0, $this->countMailLog(self::FIRST_EMAIL));
     }
 
     public function testSignupRightAfterPageLoadIsRejected(): void
@@ -134,6 +171,13 @@ final class ReminderSignupTest extends TestCase
         ob_start();
         PreOrderController::index();
         return (string) ob_get_clean();
+    }
+
+    private function countMailLog(string $email): int
+    {
+        $stmt = Database::getConnection()->prepare('SELECT COUNT(*) FROM mail_log WHERE recipient = ?');
+        $stmt->execute([$email]);
+        return (int) $stmt->fetchColumn();
     }
 
     private function countCustomers(string $email): int

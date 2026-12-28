@@ -2,13 +2,15 @@
 """End-to-end mail flow against the local dev stack and Mailpit:
 order -> confirmation -> arrival -> reminder -> unsubscribe (browser + one-click)
 -> arrival and reminder still sent for the open order (unsubscribe stops season mail only)
--> re-subscribe: button on the unsubscribe page, signed link in the next order confirmation.
+-> re-subscribe: button on the unsubscribe page, signed link in the next order confirmation
+-> reminder form double opt-in: form mails a link, the customer exists only after confirming.
 
 Run from anywhere: python3 scripts/mail-flow-test.py [--keep]
   --keep  leave test rows and Mailpit messages, to look at the mails in Mailpit.
           The next run removes them first.
 
 Needs the bibdev stack running and the order form open (preorder_enabled = 1).
+Step 7 closes the form for a few seconds to reach the reminder form, then opens it again.
 Only touches its own customers (mailflow-*@example.invalid), except:
 the admin arrival/reminder buttons mail ALL matching dev orders, so other
 undelivered dev orders also get mail (in Mailpit) and their sent-timestamps change.
@@ -16,6 +18,8 @@ Stdlib only. Exit code 1 if any check fails.
 """
 
 import argparse
+import hashlib
+import hmac
 import http.cookiejar
 import json
 import re
@@ -42,6 +46,8 @@ TEST_EMAIL_LIKE = "mailflow-%@example.invalid"
 # "&" checks HTML escaping, "Å/Ö" checks UTF-8
 BROWSER_CUSTOMER = {"email": "mailflow-browser@example.invalid", "name": "Åsa & Test"}
 ONE_CLICK_CUSTOMER = {"email": "mailflow-oneclick@example.invalid", "name": "Örjan Test"}
+REMINDER_CUSTOMER = {"email": "mailflow-reminder@example.invalid", "name": "Rut Påminnelse"}
+DEV_ENV_FILE = PROJECT_DIR / "docker" / "dev" / "dev.env"
 ROLE = "vinterfoder"
 # PreOrderController::MIN_SECONDS_BEFORE_SUBMIT is 10
 FORM_WAIT_SECONDS = 11
@@ -161,8 +167,16 @@ def remove_test_data() -> None:
     sql(f"DELETE FROM mail_log WHERE recipient LIKE {like};"
         f"DELETE o FROM pre_orders o JOIN customers c ON c.id = o.customer_id WHERE c.email LIKE {like};"
         f"DELETE FROM customers WHERE email LIKE {like};")
-    for customer in (BROWSER_CUSTOMER, ONE_CLICK_CUSTOMER):
+    sql(f"DELETE FROM reminder_confirm_sent WHERE email_hmac = '{reminder_throttle_key(REMINDER_CUSTOMER['email'])}'")
+    for customer in (BROWSER_CUSTOMER, ONE_CLICK_CUSTOMER, REMINDER_CUSTOMER):
         delete_messages_to(customer["email"])
+
+
+def reminder_throttle_key(email: str) -> str:
+    """Same as ReminderConfirmation::emailHmac: without removing it, a rerun within 7 days gets no mail."""
+    secret_key = next(line.split("=", 1)[1].strip() for line in DEV_ENV_FILE.read_text().splitlines()
+                      if line.startswith("MAIL_SECRET_KEY="))
+    return hmac.new(secret_key.encode(), f"reminder-throttle:{email}".encode(), hashlib.sha256).hexdigest()
 
 
 def remove_own_rate_limit_rows(last_id_before_run: int) -> None:
@@ -219,6 +233,22 @@ def order_again(customer: dict, product_id: int) -> None:
         "customer_name": customer["name"], "customer_email": customer["email"],
         "product_id[]": str(product_id), "quantity[]": "1",
     })
+
+
+def sign_up_for_reminder(customer: dict) -> Browser:
+    """The reminder form only shows while ordering is closed."""
+    sql("UPDATE settings SET value = '0' WHERE `key` = 'preorder_enabled'")
+    try:
+        browser = Browser()
+        _, html = browser.request("/vinterfoder")
+        time.sleep(FORM_WAIT_SECONDS)
+        browser.request("/vinterfoder", {
+            "csrf_token": browser.csrf_token(html), "website": "", "reminder_submit": "",
+            "reminder_name": customer["name"], "reminder_email": customer["email"],
+        })
+    finally:
+        sql("UPDATE settings SET value = '1' WHERE `key` = 'preorder_enabled'")
+    return browser
 
 
 def check_mail(message: dict, customer: dict, order: dict, product_name: str, label: str) -> None:
@@ -382,6 +412,27 @@ def main() -> None:
         query = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(match.group(0)).query))
         status, _ = visitor.request("/prenumerera", {**query, "csrf_token": visitor.csrf_token(html)})
         check(status == 200 and has_role(browser_cid, ROLE), "POST confirm adds the role back")
+
+    print("7. Reminder form: double opt-in")
+    reminder_email = REMINDER_CUSTOMER["email"]
+    visitor = sign_up_for_reminder(REMINDER_CUSTOMER)
+    check(sql(f"SELECT COUNT(*) FROM customers WHERE email = {sql_quote(reminder_email)}") == "0",
+          "sign-up alone creates no customer")
+    mails = messages_to(reminder_email)
+    check(len(mails) == 1, f"exactly 1 confirmation mail (got {len(mails)})")
+    match = re.search(r"http\S+/paminnelse/bekrafta\?\S+", mails[0]["Text"]) if mails else None
+    check(match is not None, "confirmation mail has the confirm link")
+    if mails:
+        check(REMINDER_CUSTOMER["name"] in mails[0]["Text"], "confirmation: name in plain text")
+        check("/avregistrera" not in mails[0]["Text"], "confirmation: no unsubscribe footer")
+    if match:
+        status, html = visitor.request(match.group(0))
+        check(status == 200 and "csrf_token" in html, "GET confirm link: 200 with confirm form")
+        check(sql(f"SELECT COUNT(*) FROM customers WHERE email = {sql_quote(reminder_email)}") == "0",
+              "GET alone creates no customer")
+        query = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(match.group(0)).query))
+        status, _ = visitor.request("/paminnelse/bekrafta", {**query, "csrf_token": visitor.csrf_token(html)})
+        check(status == 200 and has_role(customer_id(reminder_email), ROLE), "POST confirm creates customer with role")
 
     remove_own_rate_limit_rows(last_rate_limit_id)
     if args.keep:
