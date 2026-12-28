@@ -3,6 +3,7 @@
 require_once __DIR__ . '/../../Core/UnsubscribeToken.php';
 require_once __DIR__ . '/../../Core/SubscribeToken.php';
 require_once __DIR__ . '/../../Models/Customer.php';
+require_once __DIR__ . '/../../Core/RequestInput.php';
 
 /**
  * GET shows a confirm button, POST unsubscribes.
@@ -16,9 +17,10 @@ class UnsubscribeController
         $isPost = $_SERVER['REQUEST_METHOD'] === 'POST';
         $input  = $isPost ? $_POST : $_GET;
 
-        $customerId = isset($input['id']) ? (int) $input['id'] : 0;
-        $role       = isset($input['roll']) ? trim((string) $input['roll']) : '';
-        $token      = isset($input['token']) ? trim((string) $input['token']) : '';
+        // Junk in the id (a mangled link) → 0 → "Ogiltig länk." page; an array → 400.
+        $customerId = RequestInput::wholeNumber($input, 'id') ?? 0;
+        $role       = trim(RequestInput::string($input, 'roll'));
+        $token      = trim(RequestInput::string($input, 'token'));
 
         $linkError = self::linkError($customerId, $role, $token);
         if ($linkError !== null) {
@@ -59,9 +61,9 @@ class UnsubscribeController
             return;
         }
 
-        $customerId = isset($_GET['id']) ? (int) $_GET['id'] : 0;
-        $role       = isset($_GET['roll']) ? trim((string) $_GET['roll']) : '';
-        $token      = isset($_GET['token']) ? trim((string) $_GET['token']) : '';
+        $customerId = RequestInput::wholeNumber($_GET, 'id') ?? 0;
+        $role       = trim(RequestInput::string($_GET, 'roll'));
+        $token      = trim(RequestInput::string($_GET, 'token'));
 
         $linkError = self::linkError($customerId, $role, $token);
         if ($linkError !== null) {

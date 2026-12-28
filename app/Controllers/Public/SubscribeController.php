@@ -4,6 +4,7 @@ require_once __DIR__ . '/../../Core/SubscribeToken.php';
 require_once __DIR__ . '/../../Core/ReminderConfirmToken.php';
 require_once __DIR__ . '/../../Core/ReminderConfirmMail.php';
 require_once __DIR__ . '/../../Models/Customer.php';
+require_once __DIR__ . '/../../Core/RequestInput.php';
 
 /**
  * Signed links that put a customer on the season list: re-subscribe (28c) and the
@@ -22,9 +23,10 @@ class SubscribeController
         $isPost = $_SERVER['REQUEST_METHOD'] === 'POST';
         $input  = $isPost ? $_POST : $_GET;
 
-        $customerId = isset($input['id']) ? (int) $input['id'] : 0;
-        $role       = isset($input['roll']) ? trim((string) $input['roll']) : '';
-        $token      = isset($input['token']) ? trim((string) $input['token']) : '';
+        // Junk in the id (a mangled link) → 0 → "Ogiltig länk." page; an array → 400.
+        $customerId = RequestInput::wholeNumber($input, 'id') ?? 0;
+        $role       = trim(RequestInput::string($input, 'roll'));
+        $token      = trim(RequestInput::string($input, 'token'));
 
         $linkError = self::linkError($customerId, $role, $token);
         if ($linkError !== null) {
@@ -56,10 +58,10 @@ class SubscribeController
         $isPost = $_SERVER['REQUEST_METHOD'] === 'POST';
         $input  = $isPost ? $_POST : $_GET;
 
-        $email     = isset($input['epost']) ? (string) $input['epost'] : '';
-        $name      = isset($input['namn']) ? (string) $input['namn'] : '';
-        $expiresAt = isset($input['giltig']) ? (int) $input['giltig'] : 0;
-        $token     = isset($input['token']) ? (string) $input['token'] : '';
+        $email     = RequestInput::string($input, 'epost');
+        $name      = RequestInput::string($input, 'namn');
+        $expiresAt = RequestInput::wholeNumber($input, 'giltig') ?? 0;
+        $token     = RequestInput::string($input, 'token');
 
         $linkError = self::reminderLinkError($email, $name, $expiresAt, $token);
         if ($linkError !== null) {
