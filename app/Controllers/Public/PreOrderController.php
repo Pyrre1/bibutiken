@@ -28,6 +28,7 @@ class PreOrderController
         require_once __DIR__ . '/../../Core/OrderMailVars.php';
         require_once __DIR__ . '/../../Core/ErrorSummary.php';
         require_once __DIR__ . '/../../Core/CustomerInput.php';
+        require_once __DIR__ . '/../../Core/RequestInput.php';
         require_once __DIR__ . '/../../Core/ReminderConfirmMail.php';
         require_once __DIR__ . '/../../Models/ReminderConfirmation.php';
 
@@ -62,7 +63,7 @@ class PreOrderController
         $cartItems         = [];
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-            $attemptedEmail = strtolower(trim($_POST['customer_email'] ?? ''));
+            $attemptedEmail = strtolower(trim(RequestInput::string($_POST, 'customer_email')));
             $spamReason     = self::spamRejectionReason($attemptedEmail);
 
             if ($spamReason === 'honeypot') {
@@ -70,11 +71,13 @@ class PreOrderController
             } elseif ($spamReason !== null) {
                 $error = self::rejectionMessage($spamReason);
             } else {
-                $formValues['customer_name']  = trim($_POST['customer_name'] ?? '');
-                $formValues['customer_email'] = trim($_POST['customer_email'] ?? '');
+                $formValues['customer_name']  = trim(RequestInput::string($_POST, 'customer_name'));
+                $formValues['customer_email'] = trim(RequestInput::string($_POST, 'customer_email'));
 
-                $submittedProductIds = $_POST['product_id'] ?? [];
-                $submittedQuantities = $_POST['quantity'] ?? [];
+                // Product ids come from the page's own select: anything else is tampering (400).
+                // Quantities are typed, so a typo gets a form error below instead.
+                $submittedProductIds = RequestInput::intList($_POST, 'product_id');
+                $submittedQuantities = RequestInput::stringList($_POST, 'quantity');
 
                 $validationErrors = array_values(array_filter([
                     CustomerInput::nameError($formValues['customer_name']),
@@ -87,8 +90,7 @@ class PreOrderController
                 if (empty($submittedProductIds)) {
                     $validationErrors[] = 'Lägg till minst en produkt i beställningen.';
                 } else {
-                    foreach ($submittedProductIds as $index => $rawProductId) {
-                        $productId = (int) $rawProductId;
+                    foreach ($submittedProductIds as $index => $productId) {
                         $quantity  = (int) ($submittedQuantities[$index] ?? 0);
 
                         $cartItems[] = [
@@ -165,8 +167,8 @@ class PreOrderController
      */
     private static function handleReminderSignup(): array
     {
-        $name       = trim($_POST['reminder_name'] ?? '');
-        $email      = strtolower(trim($_POST['reminder_email'] ?? ''));
+        $name       = trim(RequestInput::string($_POST, 'reminder_name'));
+        $email      = strtolower(trim(RequestInput::string($_POST, 'reminder_email')));
         $spamReason = self::spamRejectionReason($email);
 
         if ($spamReason === 'honeypot') {
