@@ -2,27 +2,34 @@
 
 class CustomerController
 {
+    /** POST actions on one customer: each needs customer_id to name an existing customer. */
+    private const CUSTOMER_ACTIONS = ['edit_customer', 'anonymize_email', 'anonymize_full', 'set_roles'];
+
     public static function index(): void
     {
         require_once __DIR__ . '/../../Models/Customer.php';
+        require_once __DIR__ . '/../../Core/RequestInput.php';
 
         Auth::requireLogin();
 
         $message    = null;
         $error      = null;
-        $searchTerm = trim($_GET['q'] ?? '');
-        $viewId     = isset($_GET['id']) ? (int)$_GET['id'] : null;
+        $searchTerm = trim(RequestInput::string($_GET, 'q'));
+        $viewId     = RequestInput::int($_GET, 'id') ?: null;
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!Security::validateCsrf($_POST['csrf_token'] ?? null)) {
                 $error = 'Ogiltig begäran, försök igen.';
             } else {
-                $action     = $_POST['action'] ?? '';
-                $customerId = (int)($_POST['customer_id'] ?? 0);
+                $action     = RequestInput::string($_POST, 'action');
+                $customerId = RequestInput::int($_POST, 'customer_id');
+                if (in_array($action, self::CUSTOMER_ACTIONS, true)) {
+                    self::requireExistingCustomer($customerId);
+                }
 
                 if ($action === 'edit_customer') {
-                    $name  = trim($_POST['name'] ?? '');
-                    $email = trim($_POST['email'] ?? '');
+                    $name  = trim(RequestInput::string($_POST, 'name'));
+                    $email = trim(RequestInput::string($_POST, 'email'));
                     if ($name === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
                         $error = 'Ange ett giltigt namn och e-postadress.';
                     } else {
@@ -37,8 +44,8 @@ class CustomerController
                     $viewId  = $customerId;
 
                 } elseif ($action === 'anonymize_full') {
-                    $confirmName  = trim($_POST['confirm_name'] ?? '');
-                    $confirmEmail = trim($_POST['confirm_email'] ?? '');
+                    $confirmName  = trim(RequestInput::string($_POST, 'confirm_name'));
+                    $confirmEmail = trim(RequestInput::string($_POST, 'confirm_email'));
                     $customer     = Customer::getCustomerById($customerId);
                     if (
                         mb_strtolower($confirmName)  !== mb_strtolower($customer['name']) ||
@@ -53,7 +60,7 @@ class CustomerController
                     }
 
                 } elseif ($action === 'set_roles') {
-                    $roleIds = array_map('intval', $_POST['roles'] ?? []);
+                    $roleIds = self::knownRoleIds(RequestInput::intList($_POST, 'roles'));
                     Customer::setCustomerRoles($customerId, $roleIds);
                     $message = 'Roller uppdaterade.';
                     $viewId  = $customerId;
@@ -61,7 +68,7 @@ class CustomerController
             }
         }
 
-        $roleFilter    = $_GET['role'] ?? null;
+        $roleFilter    = self::roleFilter();
         $searchResults = [];
 
         if ($searchTerm !== '') {
@@ -92,12 +99,13 @@ class CustomerController
 public static function exportCsv(): void
     {
         require_once __DIR__ . '/../../Models/Customer.php';
+        require_once __DIR__ . '/../../Core/RequestInput.php';
 
         Auth::requireLogin();
 
         error_reporting(E_ALL & ~E_DEPRECATED);
 
-        $roleFilter = $_GET['role'] ?? null;
+        $roleFilter = self::roleFilter();
         $customers  = Customer::getAllCustomers($roleFilter);
         $customers  = array_filter($customers, fn($c) => !$c['has_ingen_mejl']);
 
@@ -126,5 +134,34 @@ public static function exportCsv(): void
 
         fclose($out);
         exit;
+    }
+
+    /** Customers are never deleted, so an unknown id only comes from a tampered request. */
+    private static function requireExistingCustomer(int $customerId): void
+    {
+        if (Customer::getCustomerById($customerId) === null) {
+            throw new BadRequestException("Unknown customer_id {$customerId}");
+        }
+    }
+
+    /**
+     * @param array<int|string, int> $roleIds
+     * @return list<int>
+     */
+    private static function knownRoleIds(array $roleIds): array
+    {
+        $knownIds = array_map('intval', array_column(Customer::getAllRoles(), 'id'));
+        $unknown  = array_diff($roleIds, $knownIds);
+        if ($unknown !== []) {
+            throw new BadRequestException('Unknown role id ' . implode(', ', $unknown));
+        }
+        return array_values($roleIds);
+    }
+
+    /** ?role= (empty) means no filter, as in the view's role links and hidden field. */
+    private static function roleFilter(): ?string
+    {
+        $roleFilter = RequestInput::string($_GET, 'role');
+        return $roleFilter === '' ? null : $roleFilter;
     }
 }

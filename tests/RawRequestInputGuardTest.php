@@ -15,6 +15,8 @@ final class RawRequestInputGuardTest extends TestCase
     private const COVERED_CONTROLLERS = [
         'Public/PreOrderController.php',
         'Admin/LoginController.php',
+        'Admin/AdminOrderController.php',
+        'Admin/CustomerController.php',
     ];
     /** Safe with any type: isset()/empty() never throw, and validateCsrf takes mixed. */
     private const ALLOWED_RAW_READS = [
