@@ -12,7 +12,11 @@ class MailService
     private const UNSUBSCRIBE_PATH = '/avregistrera';
     private const ONE_CLICK_UNSUBSCRIBE_PATH = '/avregistrera/direkt';
 
+    // PHPMailer's default is 300 s per SMTP command: one hanging mail would eat a whole bulk request
+    private const SMTP_TIMEOUT_SECONDS = 30;
+
     private array $config;
+    private ?PHPMailer $phpMailer = null;
 
     public function __construct()
     {
@@ -58,36 +62,16 @@ class MailService
             $bodyPlain  .= $footerPlain;
         }
 
-        // 3. Send via PHPMailer
-        $mail = new PHPMailer(true);
-
+        // 3. Send via PHPMailer, reusing this instance's SMTP connection
         try {
-            $cfg = $this->config['mail'];
-
-            $mail->isSMTP();
-            $mail->Host    = $cfg['smtp_host'];
-            $mail->Port    = $cfg['smtp_port'];
-            $mail->CharSet = 'UTF-8';
-
-            // Mailpit (local dev) needs no auth or encryption
-            if ($cfg['smtp_host'] === 'mailpit') {
-                $mail->SMTPAuth   = false;
-                $mail->SMTPSecure = '';
-            } else {
-                $mail->SMTPAuth   = true;
-                $mail->Username   = $cfg['smtp_user'];
-                $mail->Password   = $cfg['smtp_pass'];
-                $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
-            }
-
-            $mail->setFrom($cfg['from_email'], $cfg['from_name']);
+            $mail = $this->preparedPhpMailer();
+            $cfg  = $this->config['mail'];
             $mail->addAddress($toEmail, $toName);
             $mail->addReplyTo($cfg['contact_email'], $cfg['from_name']);
             if ($role !== null && $customerId !== null) {
                 $this->addOneClickUnsubscribeHeaders($mail, $customerId, $role);
             }
 
-            $mail->isHTML(true);
             $mail->Subject = $subject;
             $mail->Body    = $bodyHtml;
             $mail->AltBody = $bodyPlain;
@@ -99,10 +83,64 @@ class MailService
             return true;
 
         } catch (MailerException $e) {
-            $error = $mail->ErrorInfo;
+            // Setup failures (e.g. a bad From in config) throw before ErrorInfo is set
+            $error = $this->phpMailer?->ErrorInfo ?: $e->getMessage();
+            // A failed SMTP transaction can leave the kept-alive session mid-command
+            $this->phpMailer?->getSMTPInstance()->reset();
             $this->log($toEmail, $subject, $role, $customerId, $orderId, false, $error);
             throw new RuntimeException('Mailfel: ' . $error);
         }
+    }
+
+    public function __destruct()
+    {
+        $this->phpMailer?->smtpClose();
+    }
+
+    /**
+     * One PHPMailer per MailService, connection kept open (SMTPKeepAlive): a bulk batch sends
+     * many mails without a new SMTP login each. Per-mail fields are cleared before every send,
+     * also after a failed one, so nothing leaks into the next mail.
+     */
+    private function preparedPhpMailer(): PHPMailer
+    {
+        if ($this->phpMailer === null) {
+            $this->phpMailer = $this->newPhpMailer();
+        }
+        $mail = $this->phpMailer;
+        $mail->clearAllRecipients();
+        $mail->clearReplyTos();
+        $mail->clearCustomHeaders();
+        $mail->clearAttachments();
+        return $mail;
+    }
+
+    private function newPhpMailer(): PHPMailer
+    {
+        $cfg  = $this->config['mail'];
+        $mail = new PHPMailer(true);
+
+        $mail->isSMTP();
+        $mail->Host          = $cfg['smtp_host'];
+        $mail->Port          = $cfg['smtp_port'];
+        $mail->CharSet       = 'UTF-8';
+        $mail->SMTPKeepAlive = true;
+        $mail->Timeout       = self::SMTP_TIMEOUT_SECONDS;
+
+        // Mailpit (local dev) needs no auth or encryption
+        if ($cfg['smtp_host'] === 'mailpit') {
+            $mail->SMTPAuth   = false;
+            $mail->SMTPSecure = '';
+        } else {
+            $mail->SMTPAuth   = true;
+            $mail->Username   = $cfg['smtp_user'];
+            $mail->Password   = $cfg['smtp_pass'];
+            $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
+        }
+
+        $mail->setFrom($cfg['from_email'], $cfg['from_name']);
+        $mail->isHTML(true);
+        return $mail;
     }
 
     // ─────────────────────────────────────────────

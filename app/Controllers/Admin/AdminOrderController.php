@@ -2,6 +2,9 @@
 
 class AdminOrderController
 {
+    // One part is BulkMailSender::BATCH_SIZE mails; generous even at the SMTP timeout for a few of them
+    private const BULK_SEND_TIME_LIMIT_SECONDS = 300;
+
     public static function index(): void
     {
         require_once __DIR__ . '/../../Models/PreOrder.php';
@@ -207,6 +210,11 @@ class AdminOrderController
 
     private static function sendBatchPartAndRedirect(int $batchId): never
     {
+        // A closed tab or a second click must not kill the part mid-send
+        ignore_user_abort(true);
+        // Hosts may forbid raising it (returns false); the batch then resumes on the next click
+        set_time_limit(self::BULK_SEND_TIME_LIMIT_SECONDS);
+
         $result = (new BulkMailSender(new MailService()))->sendNext($batchId);
         $batch  = MailBatch::find($batchId);
         $remaining = $batch === null ? 0 : (int) $batch['unclaimed_count'];
