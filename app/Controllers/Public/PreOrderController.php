@@ -256,11 +256,10 @@ class PreOrderController
         array $activeProducts,
         array $order = []
     ): void {
-        // Respect ingen_mejl master opt-out
+        // Sent even with ingen_mejl: it blocks only non-order mail (decision 2026-12-23)
         $customer = Customer::getCustomerById($customerId);
         if (!$customer) return;
         $roles = array_column($customer['roles'], 'name');
-        if (in_array('ingen_mejl', $roles, true)) return;
         // Stored values, not the typed ones: anyone can order with someone else's address.
         $customerName  = $customer['name'];
         $customerEmail = $customer['email'];

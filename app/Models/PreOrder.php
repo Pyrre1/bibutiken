@@ -593,8 +593,8 @@ class PreOrder
 
     /**
      * Fetch orders eligible for "varor anlända" info mail.
-     * Excludes: already sent (info_sent_at IS NOT NULL), ingen_mejl role, delivered orders.
-     * No vinterfoder role needed: unsubscribing stops season mail, not mail about an order already placed.
+     * Excludes: already sent (info_sent_at IS NOT NULL), delivered orders.
+     * No role filter: unsubscribing and ingen_mejl stop non-order mail, not mail about an order already placed.
      */
     public static function getInfoMailRecipients(bool $excludeAlreadySent = true): array
     {
@@ -607,12 +607,7 @@ class PreOrder
                 JOIN customers c ON c.id = o.customer_id
                 JOIN pre_order_items i ON i.pre_order_id = o.id
                 JOIN products p ON p.id = i.product_id
-                WHERE o.is_delivered = 0
-                    AND c.id NOT IN (
-                        SELECT customer_id FROM customer_role_assignments ra
-                        JOIN customer_roles cr ON cr.id = ra.role_id
-                        WHERE cr.name = "ingen_mejl"
-                    )';
+                WHERE o.is_delivered = 0';
 
         if ($excludeAlreadySent) {
             $sql .= ' AND o.info_sent_at IS NULL';
@@ -625,7 +620,7 @@ class PreOrder
 
     /**
      * Fetch orders eligible for reminder mail.
-     * Excludes: ingen_mejl, delivered,
+     * Excludes: delivered,
      * and orders where the latest mail (info or reminder) is newer than $minDaysSinceLastMail days.
      */
     public static function getReminderMailRecipients(int $minDaysSinceLastMail = self::DEFAULT_DAYS_BETWEEN_MAILS): array
@@ -645,11 +640,6 @@ class PreOrder
                 JOIN pre_order_items i ON i.pre_order_id = o.id
                 JOIN products p ON p.id = i.product_id
                 WHERE o.is_delivered = 0
-                    AND c.id NOT IN (
-                        SELECT customer_id FROM customer_role_assignments ra
-                        JOIN customer_roles cr ON cr.id = ra.role_id
-                        WHERE cr.name = "ingen_mejl"
-                    )
                     AND o.info_sent_at IS NOT NULL
                     AND GREATEST(o.info_sent_at, COALESCE(o.paminnelse_sent_at, o.info_sent_at))
                         <= DATE_SUB(NOW(), INTERVAL ? DAY)

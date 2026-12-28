@@ -84,16 +84,14 @@ final class OrderConfirmationResubscribeTest extends TestCase
         self::assertStringNotContainsString(self::SUBSCRIBE_PATH, $this->onlyConfirmationText());
     }
 
-    /** The owner's block: no invitation to season mail (group 3 decision). Holds after 138 too. */
-    public function testBlockedCustomerGetsNoLink(): void
+    /** The owner's block: still a confirmation (138), but no invitation to season mail (group 3 decision). */
+    public function testBlockedCustomerGetsConfirmationWithoutLink(): void
     {
         $this->createCustomer(['ingen_mejl']);
 
         $this->postOrder();
 
-        // No mail at all today; after 138 one confirmation, still without the link
-        $texts = array_map(fn(array $message): string => $this->messageText($message['ID']), $this->messagesTo(self::EMAIL));
-        self::assertStringNotContainsString(self::SUBSCRIBE_PATH, implode("\n", $texts));
+        self::assertStringNotContainsString(self::SUBSCRIBE_PATH, $this->onlyConfirmationText());
     }
 
     private function onlyConfirmationText(): string

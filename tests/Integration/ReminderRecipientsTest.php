@@ -72,14 +72,14 @@ final class ReminderRecipientsTest extends TestCase
         self::assertContains(self::TEST_EMAIL, array_column(PreOrder::getReminderMailRecipients(), 'customer_email'));
     }
 
-    /** ingen_mejl is the admin's "send no mail at all" flag: it still blocks order mail. */
-    public function testIngenMejlCustomerGetsNoOrderMail(): void
+    /** ingen_mejl blocks only non-order mail (decision 2026-12-23): order mail is how the customer learns the goods are ready. */
+    public function testIngenMejlCustomerStillGetsOrderMail(): void
     {
         $this->insertOrder(240, null, 'ingen_mejl');
         $this->insertOrder(null, null, 'ingen_mejl', 'TEST-NO-ARRIVAL');
 
-        self::assertNotContains(self::TEST_EMAIL, array_column(PreOrder::getInfoMailRecipients(), 'customer_email'));
-        self::assertNotContains(self::TEST_EMAIL, array_column(PreOrder::getReminderMailRecipients(), 'customer_email'));
+        self::assertContains(self::TEST_EMAIL, array_column(PreOrder::getInfoMailRecipients(), 'customer_email'));
+        self::assertContains(self::TEST_EMAIL, array_column(PreOrder::getReminderMailRecipients(), 'customer_email'));
     }
 
     /** $role null = no role, like a customer who unsubscribed from vinterfoder. */
