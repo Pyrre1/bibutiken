@@ -157,7 +157,7 @@ legend {
   color: var(--color-link-hover);
 }
 
-/* Email label swap 700–800px */
+/* Email label swap 700-800px */
 .email-short {
   display: none;
 }
@@ -522,6 +522,7 @@ legend {
 .hours-week-block+.hours-week-block {
   margin-top: var(--space-4);
 }
+
 /* ── Responsive: ≤700px (mobile header) ──────────────────── */
 @media (max-width: 700px) {
 

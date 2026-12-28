@@ -76,7 +76,7 @@ Mallarna ska kunna skickas till valfria kombinationer av mottagargrupper utan at
 
 **Nedlagd tid:** cirka 6 veckor.
 
-Arbetet utfördes huvudsakligen måndag–fredag med både halvdagar och heldagar beroende på väder och familjeliv.
+Arbetet utfördes huvudsakligen måndag-fredag med både halvdagar och heldagar beroende på väder och familjeliv.
 
 ---
 
@@ -136,7 +136,7 @@ Projektet gav flera värdefulla erfarenheter, både tekniska och praktiska.
 
 ## Kundkommunikation
 
-En av de största lärdomarna var vikten av att skapa en gemensam förståelse för krav och förväntningar när kunden saknar teknisk bakgrund. Det räcker inte att en lösning fungerar tekniskt – den måste även motsvara det kunden faktiskt vill uppnå.
+En av de största lärdomarna var vikten av att skapa en gemensam förståelse för krav och förväntningar när kunden saknar teknisk bakgrund. Det räcker inte att en lösning fungerar tekniskt - den måste även motsvara det kunden faktiskt vill uppnå.
 
 ## Prioritering
 

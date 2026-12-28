@@ -264,7 +264,7 @@
             </div>
 
             <div class="modal-recipient-bar">
-                <strong>Mottagare: <span id="info-recipient-count">–</span> kunder</strong>
+                <strong>Mottagare: <span id="info-recipient-count">-</span> kunder</strong>
                 <button type="button" id="btn-info-preview" class="btn-secondary-link">
                     Förhandsgranska för första kunden →
                 </button>
@@ -315,7 +315,7 @@
             </div>
 
             <div class="modal-recipient-bar">
-                <strong>Mottagare: <span id="reminder-recipient-count">–</span> kunder</strong>
+                <strong>Mottagare: <span id="reminder-recipient-count">-</span> kunder</strong>
                 <button type="button" id="btn-reminder-preview" class="btn-secondary-link">
                     Förhandsgranska för första kunden →
                 </button>
@@ -397,7 +397,7 @@
                             <br><span title="Antal påminnelser">🔔×<?= $order['reminders_count'] ?></span>
                         <?php endif; ?>
                     <?php else: ?>
-                        <span class="muted">–</span>
+                        <span class="muted">-</span>
                     <?php endif; ?>
                 </td>
                 <td><a href="?order=<?= $order['id'] ?>&filter=<?= Security::e($filter) ?>&from=orders">Öppna</a></td>
