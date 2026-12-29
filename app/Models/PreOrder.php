@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/../Core/Database.php';
+require_once __DIR__ . '/../Core/AnonymizedEmail.php';
 
 class PreOrder
 {
@@ -626,6 +627,7 @@ class PreOrder
         return $recipients;
     }
 
+    // Anonymized customers (75) never enter a batch: a refused send would block the queue (153)
     private const MAIL_RECIPIENT_SELECT =
         'SELECT o.id AS order_id, o.order_number,
                 o.info_sent_at, o.paminnelse_sent_at, o.reminders_count,
@@ -633,6 +635,7 @@ class PreOrder
                 GROUP_CONCAT(DISTINCT p.name, " × ", i.quantity, " st" ORDER BY p.sort_order SEPARATOR "\n") AS vara
          FROM pre_orders o
          JOIN customers c ON c.id = o.customer_id
+             AND c.email NOT LIKE "%@' . AnonymizedEmail::DOMAIN . '"
          JOIN pre_order_items i ON i.pre_order_id = o.id
          JOIN products p ON p.id = i.product_id';
 

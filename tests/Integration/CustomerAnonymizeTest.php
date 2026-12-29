@@ -4,6 +4,7 @@ use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/../../app/Core/Database.php';
 require_once __DIR__ . '/../../app/Models/Customer.php';
+require_once __DIR__ . '/../../app/Core/AnonymizedEmail.php';
 
 /**
  * The two erase paths on /admin/kunder: "email only" (no more mail) and full anonymize.
@@ -55,6 +56,19 @@ final class CustomerAnonymizeTest extends TestCase
         Customer::$method($customerId);
 
         self::assertSame([self::NO_MAIL_ROLE], $this->roleNames($customerId));
+    }
+
+    /** A real-looking domain could be registered by anyone and receive the order mail (75). */
+    #[\PHPUnit\Framework\Attributes\DataProvider('anonymizeMethods')]
+    public function testUsesUndeliverableAddress(string $method): void
+    {
+        $customerId = $this->createCustomer([self::SEASON_ROLE]);
+
+        Customer::$method($customerId);
+
+        $stmt = Database::getConnection()->prepare('SELECT email FROM customers WHERE id = ?');
+        $stmt->execute([$customerId]);
+        self::assertTrue(AnonymizedEmail::isAnonymized($stmt->fetchColumn()));
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('anonymizeMethods')]

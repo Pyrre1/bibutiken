@@ -4,6 +4,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/../../app/Models/PreOrder.php';
+require_once __DIR__ . '/../../app/Core/AnonymizedEmail.php';
 
 /** Needs the local test database. Every test is rolled back. */
 final class ReminderRecipientsTest extends TestCase
@@ -80,6 +81,30 @@ final class ReminderRecipientsTest extends TestCase
 
         self::assertContains(self::TEST_EMAIL, array_column(PreOrder::getInfoMailRecipients(), 'customer_email'));
         self::assertContains(self::TEST_EMAIL, array_column(PreOrder::getReminderMailRecipients(), 'customer_email'));
+    }
+
+    /** Anonymized customers (75) never enter a batch: a refused send would block the queue (153). */
+    public function testAnonymizedCustomerGetsNoOrderMail(): void
+    {
+        $this->insertOrder(240, null, 'ingen_mejl');
+        $this->insertOrder(null, null, 'ingen_mejl', 'TEST-NO-ARRIVAL');
+        $pdo = Database::getConnection();
+        $pdo->prepare('UPDATE customers SET email = ? WHERE email = ?')
+            ->execute([AnonymizedEmail::forCustomer(987654), self::TEST_EMAIL]);
+        $orderIds = $pdo->query("SELECT id FROM pre_orders WHERE order_number LIKE 'TEST-%'")->fetchAll(PDO::FETCH_COLUMN);
+
+        self::assertSame([], $this->testOrderNumbers(PreOrder::getInfoMailRecipients()));
+        self::assertSame([], $this->testOrderNumbers(PreOrder::getReminderMailRecipients()));
+        self::assertSame([], PreOrder::getUndeliveredMailRecipientsByIds(array_map('intval', $orderIds)));
+    }
+
+    /** @return list<string> */
+    private function testOrderNumbers(array $recipients): array
+    {
+        return array_values(array_filter(
+            array_column($recipients, 'order_number'),
+            static fn(string $orderNumber): bool => str_starts_with($orderNumber, 'TEST-')
+        ));
     }
 
     /** $role null = no role, like a customer who unsubscribed from vinterfoder. */

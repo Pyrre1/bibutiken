@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/../Core/Database.php';
+require_once __DIR__ . '/../Core/AnonymizedEmail.php';
 
 class Customer
 {
@@ -78,7 +79,7 @@ class Customer
             // Looked up before any change: a missing role must not leave the customer with no roles
             $noMailRoleId = self::noMailRoleId($pdo);
             $oldEmail = self::emailOf($pdo, $customerId);
-            $anonymizedEmail = 'raderad+' . $customerId . '@begaran.se';
+            $anonymizedEmail = AnonymizedEmail::forCustomer($customerId);
 
             $pdo->prepare('UPDATE customers SET email = ? WHERE id = ?')
                 ->execute([$anonymizedEmail, $customerId]);

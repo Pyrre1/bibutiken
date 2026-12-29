@@ -6,6 +6,7 @@ use PHPMailer\PHPMailer\Exception as MailerException;
 
 require_once __DIR__ . '/ErrorSummary.php';
 require_once __DIR__ . '/UnsubscribeToken.php';
+require_once __DIR__ . '/AnonymizedEmail.php';
 
 class MailService
 {
@@ -51,6 +52,14 @@ class MailService
     ): true {
         // 1. Substitute placeholders in subject and body
         $subject    = self::substitute($subject,       $vars);
+
+        // Safety net: an anonymized customer whose role is ticked again by mistake gets nothing
+        if (AnonymizedEmail::isAnonymized($toEmail)) {
+            $error = 'Anonymiserad adress, inget mejl skickat';
+            $this->log($toEmail, $subject, $role, $customerId, $orderId, false, $error);
+            throw new RuntimeException('Mailfel: ' . $error);
+        }
+
         $bodyHtml   = self::substituteHtml($bodyHtml,  $vars);
         $bodyPlain  = self::substitute($bodyPlain,     $vars);
 
