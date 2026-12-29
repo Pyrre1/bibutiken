@@ -219,7 +219,7 @@
     <!-- Open mail batches: sent in parts, resumable at any time -->
     <?php foreach ($openMailBatches as $openBatch): ?>
         <?php $openBatchDone = (int) $openBatch['sent_count'] + (int) $openBatch['skipped_count']; ?>
-        <div class="admin-mail-batch">
+        <div class="admin-mail-batch" data-mail-type="<?= Security::e($openBatch['type']) ?>">
             <p>
                 <strong>Utskick pågår (<?= $openBatch['type'] === MailBatch::TYPE_ARRIVAL ? 'varumail' : 'påminnelse' ?>):</strong>
                 <?= Security::e((string) $openBatchDone) ?> av <?= Security::e((string) $openBatch['total_count']) ?> klara,
@@ -238,7 +238,6 @@
                 <input type="hidden" name="batch_id" value="<?= Security::e((string) $openBatch['id']) ?>">
                 <button type="submit" class="btn-secondary">Avbryt resten</button>
             </form>
-            <p class="mail-send-status" aria-live="polite" hidden></p>
         </div>
     <?php endforeach; ?>
 
@@ -271,7 +270,6 @@
                 </button>
                 <button type="button" id="btn-info-send" style="display:none">Skicka nu</button>
             </div>
-            <p class="mail-send-status" id="info-send-status" aria-live="polite" hidden></p>
 
             <div id="info-preview-box" class="modal-preview-box"></div>
 
@@ -323,7 +321,6 @@
                 </button>
                 <button type="button" id="btn-reminder-send" style="display:none">Skicka nu</button>
             </div>
-            <p class="mail-send-status" id="reminder-send-status" aria-live="polite" hidden></p>
 
             <div id="reminder-preview-box" class="modal-preview-box"></div>
 
@@ -350,6 +347,17 @@
                 <button type="button" id="btn-reminder-cancel" class="btn-secondary">Avbryt</button>
             </div>
         </form>
+    </dialog>
+
+    <!-- Send progress: replaces the compose modal once a send is confirmed -->
+    <dialog id="modal-mail-progress" class="mail-progress-dialog">
+        <h2 id="mail-progress-title">Skickar</h2>
+        <progress id="mail-progress-bar" max="1" value="0"></progress>
+        <p class="mail-send-status" id="mail-progress-text" aria-live="polite"></p>
+        <div class="modal-actions">
+            <button type="button" id="btn-mail-progress-cancel" class="btn-secondary">Avbryt utskicket</button>
+            <button type="button" id="btn-mail-progress-close" hidden>Stäng</button>
+        </div>
     </dialog>
 
     <!-- CSV export -->

@@ -14,6 +14,8 @@ final class RecordingMailer extends MailService
     /** @var list<int> order ids, one entry per send */
     public array $sentOrderIds = [];
     public bool $fail = false;
+    /** Runs after each recorded send, e.g. to cancel the batch mid-part like the owner's Avbryt. */
+    public ?Closure $afterSend = null;
 
     public function send(
         string $toEmail,
@@ -30,6 +32,9 @@ final class RecordingMailer extends MailService
             throw new RuntimeException('Mailfel: test failure');
         }
         $this->sentOrderIds[] = $orderId;
+        if ($this->afterSend !== null) {
+            ($this->afterSend)();
+        }
         return true;
     }
 }
@@ -162,6 +167,19 @@ final class MailBatchSendTest extends TestCase
 
         self::assertSame([], $this->mailer->sentOrderIds);
         self::assertFalse(MailBatch::claim($batchId, $orderIds[0]));
+    }
+
+    /** Avbryt while a part is sending: the part stops at its next mail, not after the whole part. */
+    public function testCancelMidPartStopsAtNextMail(): void
+    {
+        $orderIds = $this->createOrders(3);
+        $batchId  = $this->createBatch(MailBatch::TYPE_ARRIVAL, $orderIds);
+        $this->mailer->afterSend = fn() => MailBatch::cancel($batchId);
+
+        $result = $this->sender()->sendNext($batchId);
+
+        self::assertSame(1, $result['sent']);
+        self::assertSame([$orderIds[0]], $this->mailer->sentOrderIds);
     }
 
     public function testReminderStampsReminderColumns(): void

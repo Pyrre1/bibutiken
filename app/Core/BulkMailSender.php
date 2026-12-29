@@ -18,10 +18,13 @@ final class BulkMailSender
     {
     }
 
+    /** Result of a part that sent nothing (create, cancel). */
+    public const NOTHING_SENT = ['sent' => 0, 'failed' => 0, 'skipped' => 0, 'failed_orders' => []];
+
     /** @return array{sent: int, failed: int, skipped: int, failed_orders: list<string>} failed_orders: order numbers */
     public function sendNext(int $batchId, int $limit = self::BATCH_SIZE): array
     {
-        $result = ['sent' => 0, 'failed' => 0, 'skipped' => 0, 'failed_orders' => []];
+        $result = self::NOTHING_SENT;
         $batch  = MailBatch::find($batchId);
         if ($batch === null || $batch['open_type'] === null) {
             return $result;

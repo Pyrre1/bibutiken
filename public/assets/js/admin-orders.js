@@ -137,89 +137,140 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   });
 
-  // ── Mail batch: part after part until done ─────────────────
+  // ── Mail batch: progress dialog, part after part until done ──
 
   const SENDING_LABEL = 'Skickar…';
-  const CLOSE_LABEL = 'Stäng';
+  const CANCEL_QUESTION = 'Avbryt resten av utskicket? Redan skickade mejl går inte att ta tillbaka.';
+  const MAIL_TYPE_TITLES = { info: 'Skickar varumail', arrival: 'Skickar varumail', reminder: 'Skickar påminnelse' };
+
+  const progressDialog = document.getElementById('modal-mail-progress');
+  const progressTitle = document.getElementById('mail-progress-title');
+  const progressBar = document.getElementById('mail-progress-bar');
+  const progressText = document.getElementById('mail-progress-text');
+  const progressCancelBtn = document.getElementById('btn-mail-progress-cancel');
+  const progressCloseBtn = document.getElementById('btn-mail-progress-close');
+  let batchRunning = false;
 
   function wait(ms) {
     return new Promise(function (resolve) { setTimeout(resolve, ms); });
   }
 
+  /** The confirm popup is placed on <body>; inside an open <dialog> it must move in, or the backdrop hides it. */
+  function confirmInDialog(dialog, anchorBtn, message, onConfirm) {
+    const rect = anchorBtn.getBoundingClientRect();
+    showConfirmPopup({ clientX: rect.left + rect.width / 2, clientY: rect.top }, message, onConfirm);
+    const popup = document.querySelector('.admin-confirm-popup');
+    if (popup) {
+      dialog.appendChild(popup);
+      popup.style.position = 'absolute';
+      popup.style.left = '50%';
+      popup.style.top = '50%';
+      popup.style.transform = 'translate(-50%, -50%)';
+    }
+  }
+
+  if (progressDialog) {
+    // A running send must stay visible: Esc does nothing until it is done
+    progressDialog.addEventListener('cancel', function (e) { if (batchRunning) e.preventDefault(); });
+    // The page's counts and banner are stale after a send: any close (Stäng or Esc when done) reloads it (GET)
+    progressCloseBtn.addEventListener('click', function () { progressDialog.close(); });
+    progressDialog.addEventListener('close', function () { window.location.href = '/admin/ordrar'; });
+  }
+
   /**
-   * Posts the first part, then continues the batch until it is finished.
-   * Stops on an error or a part without progress (every row left keeps failing): the batch stays
-   * open on the page, to continue or cancel. Resolves with the text to show; never rejects.
+   * Opens the progress dialog and runs the batch: firstParams either creates it (send_*_mail, sends
+   * nothing) or continues it (banner). Then one request per part until finished, cancelled or stopped.
+   * Stops on an error or a part without progress (every row left keeps failing); the batch then
+   * stays open on the page to continue or cancel.
    */
-  function runMailBatch(firstParams, statusEl) {
+  function runMailBatch(firstParams, mailType) {
+    let last = null;
     let sent = 0;
     let skipped = 0;
-    let last = null;
+    let cancelRequested = false;
     const failedOrders = new Set();
 
-    function showProgress(progress) {
-      statusEl.textContent = SENDING_LABEL + ' ' + progress.done + ' av ' + progress.total;
+    function remember(progress) {
+      if (last === null || progress.done >= last.done) last = progress;
+      progressBar.max = Math.max(progress.total, 1);
+      progressBar.value = last.done;
+      if (!cancelRequested) progressText.textContent = SENDING_LABEL + ' ' + last.done + ' av ' + last.total;
+    }
+
+    function failedText() {
+      return failedOrders.size > 0 ? ' Gick inte att skicka: ' + Array.from(failedOrders).join(', ') + '.' : '';
+    }
+
+    function cancelledText() {
+      return 'Avbrutet efter ' + (last ? last.done + ' av ' + last.total : '0') + '. Resten skickas inte.' + failedText();
     }
 
     function stoppedText(reason) {
-      const done = last ? ' efter ' + last.done + ' av ' + last.total : '';
-      let text = 'Avbrutet' + done + '. ' + reason;
-      if (failedOrders.size > 0) text += ' Gick inte att skicka: ' + Array.from(failedOrders).join(', ') + '.';
+      let text = 'Stoppat' + (last ? ' efter ' + last.done + ' av ' + last.total : '') + ': ' + reason + failedText();
       if (last) text += ' Utskicket finns kvar på sidan: fortsätt eller avbryt resten.';
       return text;
     }
 
     function step(params) {
       return postJson(params).then(function (progress) {
-        last = progress;
         sent += progress.sent;
         skipped += progress.skipped;
         progress.failed_orders.forEach(function (number) { failedOrders.add(number); });
-        showProgress(progress);
+        remember(progress);
+        progressCancelBtn.disabled = cancelRequested;
+        if (cancelRequested || progress.cancelled) return cancelledText();
         if (progress.finished) {
-          let text = 'Skickat till ' + sent + ' kunder.';
-          if (skipped > 0) text += ' ' + skipped + ' hoppades över (redan hämtade).';
-          return text;
+          return 'Skickat till ' + sent + ' kunder.' + (skipped > 0 ? ' ' + skipped + ' hoppades över (redan hämtade).' : '');
         }
-        if (progress.sent + progress.skipped === 0) {
-          return stoppedText('Inga fler mejl gick att skicka.');
-        }
+        const sentAPart = params.action === 'continue_mail_batch';
+        if (sentAPart && progress.sent + progress.skipped === 0) return stoppedText('Inga fler mejl gick att skicka.');
         return wait(progress.pause_ms).then(function () {
           return step({ csrf_token: params.csrf_token, action: 'continue_mail_batch', batch_id: progress.batch_id });
         });
       });
     }
 
-    statusEl.hidden = false;
-    statusEl.textContent = SENDING_LABEL;
-    return step(firstParams).catch(function (error) { return stoppedText(messageOf(error)); });
+    function requestCancel() {
+      confirmInDialog(progressDialog, progressCancelBtn, CANCEL_QUESTION, function () {
+        cancelRequested = true;
+        progressCancelBtn.disabled = true;
+        progressText.textContent = 'Avbryter…';
+        // The part in flight stops at its next mail; its answer then ends the loop
+        postJson({ csrf_token: firstParams.csrf_token, action: 'cancel_mail_batch', batch_id: last.batch_id })
+          .then(remember)
+          .catch(function () { /* the loop's own answer reports the outcome */ });
+      });
+    }
+
+    progressTitle.textContent = MAIL_TYPE_TITLES[mailType] ?? SENDING_LABEL;
+    progressBar.max = 1;
+    progressBar.value = 0;
+    progressText.textContent = SENDING_LABEL;
+    progressCancelBtn.hidden = false;
+    progressCancelBtn.disabled = true; // no batch id until the first answer
+    progressCancelBtn.onclick = requestCancel;
+    progressCloseBtn.hidden = true;
+    batchRunning = true;
+    progressDialog.showModal();
+
+    return step(firstParams)
+      .catch(function (error) { return cancelRequested ? cancelledText() : stoppedText(messageOf(error)); })
+      .then(function (text) {
+        batchRunning = false;
+        progressText.textContent = text;
+        progressCancelBtn.hidden = true;
+        progressCloseBtn.hidden = false;
+        progressCloseBtn.focus();
+      });
   }
 
-  /** Disables the buttons while sending (66): a second click would only get "pågår redan" back. */
-  function disableAll(buttons) {
-    buttons.forEach(function (btn) { if (btn) btn.disabled = true; });
-  }
-
-  /** After a send, the page's counts and banner are stale: closing reloads it (GET). */
-  function offerReload(btn) {
-    btn.textContent = CLOSE_LABEL;
-    btn.disabled = false;
-    btn.addEventListener('click', function () { window.location.href = '/admin/ordrar'; }, { once: true });
-  }
-
-  // Open batch banner (interrupted send): "Fortsätt utskick" continues with the same loop
+  // Open batch banner (interrupted send): "Fortsätt utskick" opens the same dialog
   document.querySelectorAll('.admin-mail-batch').forEach(function (banner) {
     const continueForm = banner.querySelector('.js-continue-mail-batch')?.form;
-    const statusEl = banner.querySelector('.mail-send-status');
-    if (!continueForm || !statusEl) return;
+    if (!continueForm || !progressDialog) return;
     continueForm.addEventListener('submit', function (event) {
       event.preventDefault();
-      const buttons = Array.from(banner.querySelectorAll('button'));
-      disableAll(buttons);
-      runMailBatch(Object.fromEntries(new FormData(continueForm)), statusEl).then(function (text) {
-        statusEl.textContent = text;
-        offerReload(buttons[0]);
-      });
+      runMailBatch(Object.fromEntries(new FormData(continueForm)), banner.dataset.mailType);
     });
   });
 
@@ -250,8 +301,6 @@ document.addEventListener('DOMContentLoaded', function () {
     const countSpan = document.getElementById(countSpanId);
     const previewBtn = document.getElementById(previewBtnId);
     const previewBox = document.getElementById(previewBoxId);
-    const statusEl = document.getElementById(mailType === 'info' ? 'info-send-status' : 'reminder-send-status');
-    let sending = false;
 
     if (!modal || !openBtn) return;
 
@@ -269,10 +318,7 @@ document.addEventListener('DOMContentLoaded', function () {
       modal.showModal();
     });
 
-    cancelBtn?.addEventListener('click', function () { if (!sending) modal.close(); });
-
-    // A running send must not be hidden: Esc and backdrop clicks do nothing until it is done
-    modal.addEventListener('cancel', function (e) { if (sending) e.preventDefault(); });
+    cancelBtn?.addEventListener('click', () => modal.close());
 
     // Close on backdrop click — but not on drag-release outside textarea
     let mousedownTarget = null;
@@ -280,7 +326,7 @@ document.addEventListener('DOMContentLoaded', function () {
       mousedownTarget = e.target;
     });
     modal.addEventListener('click', function (e) {
-      if (e.target === modal && mousedownTarget === modal && !sending) modal.close();
+      if (e.target === modal && mousedownTarget === modal) modal.close();
     });
 
     // Live count update on filter change
@@ -339,33 +385,12 @@ document.addEventListener('DOMContentLoaded', function () {
           alert('Inga mottagare matchade filtren.');
           return;
         }
-        const btnRect = sendBtn.getBoundingClientRect();
-        const fakeEvent = {
-          clientX: btnRect.left + btnRect.width / 2,
-          clientY: btnRect.top
-        };
-        showConfirmPopup(fakeEvent,
-          'Skicka till ' + count + ' kunder. Vill du fortsätta?',
-          function () {
-            sending = true;
-            sendBtn.textContent = SENDING_LABEL;
-            disableAll([sendBtn, cancelBtn, previewBtn]);
-            runMailBatch(Object.fromEntries(new FormData(sendBtn.form)), statusEl).then(function (text) {
-              sending = false;
-              statusEl.textContent = text;
-              offerReload(cancelBtn);
-            });
-          }
-        );
-        // Move popup inside dialog so it renders above the modal backdrop
-        const popup = document.querySelector('.admin-confirm-popup');
-        if (popup) {
-          modal.appendChild(popup);
-          popup.style.position = 'absolute';
-          popup.style.left = '50%';
-          popup.style.top = '50%';
-          popup.style.transform = 'translate(-50%, -50%)';
-        }
+        confirmInDialog(modal, sendBtn, 'Skicka till ' + count + ' kunder. Vill du fortsätta?', function () {
+          // Editing is over: the progress dialog takes the compose modal's place
+          const params = Object.fromEntries(new FormData(sendBtn.form));
+          modal.close();
+          runMailBatch(params, mailType);
+        });
       }).catch(function (error) { alert(messageOf(error)); });
     });
   }

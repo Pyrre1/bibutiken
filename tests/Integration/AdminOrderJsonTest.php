@@ -88,43 +88,74 @@ final class AdminOrderJsonTest extends TestCase
         self::assertSame('Inga mottagare matchade filtren.', $answer['error']);
     }
 
-    public function testSendAnswersFinishedProgress(): void
+    /** Create only: the page shows "0 av N" and can cancel before the first mail. */
+    public function testSendCreatesBatchWithoutSending(): void
     {
-        $orderId = $this->createOrders(1)[0];
+        $this->createOrders(1);
 
         $answer = $this->post($this->sendFields());
 
         self::assertTrue($answer['ok']);
-        self::assertSame(1, $answer['sent']);
-        self::assertSame(['done' => 1, 'total' => 1, 'remaining' => 0, 'finished' => true],
-            array_intersect_key($answer, array_flip(['done', 'total', 'remaining', 'finished'])));
-        self::assertNotNull($this->orderColumn($orderId, 'info_sent_at'));
-        self::assertCount(1, $this->messagesTo(self::EMAIL));
+        self::assertSame(['sent' => 0, 'done' => 0, 'total' => 1, 'finished' => false, 'cancelled' => false],
+            $this->pick($answer, ['sent', 'done', 'total', 'finished', 'cancelled']));
+        self::assertCount(0, $this->messagesTo(self::EMAIL));
     }
 
-    /** More orders than one part: the first answer says what is left, continue sends the rest. */
-    public function testContinueSendsTheRest(): void
+    /** More orders than one part: each continue sends one part until the batch is finished. */
+    public function testContinueSendsPartByPart(): void
     {
-        $this->createOrders(BulkMailSender::BATCH_SIZE + 1);
+        $orderIds = $this->createOrders(BulkMailSender::BATCH_SIZE + 1);
+        $created  = $this->post($this->sendFields());
 
-        $first = $this->post($this->sendFields());
-        self::assertFalse($first['finished']);
-        self::assertSame(1, $first['remaining']);
+        $first  = $this->continueBatch($created['batch_id']);
+        $second = $this->continueBatch($created['batch_id']);
 
-        $second = $this->post(['action' => 'continue_mail_batch', 'batch_id' => (string) $first['batch_id']]);
-        self::assertSame(1, $second['sent']);
-        self::assertTrue($second['finished']);
+        self::assertSame(['sent' => BulkMailSender::BATCH_SIZE, 'remaining' => 1, 'finished' => false],
+            $this->pick($first, ['sent', 'remaining', 'finished']));
+        self::assertSame(['sent' => 1, 'remaining' => 0, 'finished' => true],
+            $this->pick($second, ['sent', 'remaining', 'finished']));
+        self::assertNotNull($this->orderColumn($orderIds[0], 'info_sent_at'));
     }
 
     public function testContinueOfFinishedBatchIs409(): void
     {
         $this->createOrders(1);
-        $first = $this->post($this->sendFields());
+        $created = $this->post($this->sendFields());
+        $this->continueBatch($created['batch_id']);
 
-        $answer = $this->post(['action' => 'continue_mail_batch', 'batch_id' => (string) $first['batch_id']]);
+        $answer = $this->continueBatch($created['batch_id']);
 
         self::assertSame(409, http_response_code());
         self::assertFalse($answer['ok']);
+    }
+
+    public function testCancelAnswersCancelledProgress(): void
+    {
+        $this->createOrders(2);
+        $created = $this->post($this->sendFields());
+
+        $answer = $this->post(['action' => 'cancel_mail_batch', 'batch_id' => (string) $created['batch_id']]);
+
+        self::assertTrue($answer['ok']);
+        self::assertSame(['done' => 0, 'total' => 2, 'finished' => false, 'cancelled' => true],
+            $this->pick($answer, ['done', 'total', 'finished', 'cancelled']));
+        self::assertCount(0, $this->messagesTo(self::EMAIL));
+    }
+
+    /** @return array<string, mixed> */
+    private function continueBatch(int $batchId): array
+    {
+        return $this->post(['action' => 'continue_mail_batch', 'batch_id' => (string) $batchId]);
+    }
+
+    /**
+     * @param array<string, mixed> $answer
+     * @param list<string> $keys
+     * @return array<string, mixed> the keys in the given order
+     */
+    private function pick(array $answer, array $keys): array
+    {
+        return array_merge(array_flip($keys), array_intersect_key($answer, array_flip($keys)));
     }
 
     /** @return array<string, string> */

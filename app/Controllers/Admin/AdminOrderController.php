@@ -147,7 +147,18 @@ class AdminOrderController
                     }
 
                 } elseif ($action === 'cancel_mail_batch') {
-                    MailBatch::cancel(RequestInput::int($_POST, 'batch_id'));
+                    $batchId = RequestInput::int($_POST, 'batch_id');
+                    // A part in flight stops at its next mail: claim() refuses rows of a closed batch
+                    MailBatch::cancel($batchId);
+                    if (self::wantsJson()) {
+                        $progress = self::batchProgress($batchId, BulkMailSender::NOTHING_SENT);
+                        if ($progress === null) {
+                            self::respondJson(self::HTTP_CONFLICT, ['ok' => false, 'error' => 'Utskicket finns inte.']);
+                        } else {
+                            self::respondJson(200, ['ok' => true] + $progress);
+                        }
+                        return;
+                    }
                     self::redirectWithMessage('Utskicket avbröts. Resten skickas inte.');
 
                 } elseif ($action === 'delete_order') {
@@ -228,6 +239,11 @@ class AdminOrderController
         if ($batchId === null) {
             return 'Ett utskick av samma sort pågår redan. Fortsätt eller avbryt det först.';
         }
+        if (self::wantsJson()) {
+            // Create only: the page shows "0 av N" and its Avbryt button at once, then sends every part
+            self::respondJson(200, ['ok' => true] + self::batchProgress($batchId, BulkMailSender::NOTHING_SENT));
+            return null;
+        }
         self::answerBatchPart($batchId);
         return null;
     }
@@ -253,7 +269,6 @@ class AdminOrderController
         self::redirectWithMessage(self::progressMessage($progress));
     }
 
-    /** @return array{batch_id: int, sent: int, failed: int, skipped: int, failed_orders: list<string>, done: int, total: int, remaining: int, finished: bool, pause_ms: int} */
     private static function sendBatchPart(int $batchId): array
     {
         // A closed tab or a second click must not kill the part mid-send
@@ -262,13 +277,27 @@ class AdminOrderController
         set_time_limit(self::BULK_SEND_TIME_LIMIT_SECONDS);
 
         $result = (new BulkMailSender(new MailService()))->sendNext($batchId);
-        $batch  = MailBatch::find($batchId);
-        return $result + [
+        return self::batchProgress($batchId, $result);
+    }
+
+    /**
+     * This part's result plus the batch totals, or null for an unknown batch.
+     * @param array{sent: int, failed: int, skipped: int, failed_orders: list<string>} $partResult
+     * @return array{batch_id: int, sent: int, failed: int, skipped: int, failed_orders: list<string>, done: int, total: int, remaining: int, finished: bool, cancelled: bool, pause_ms: int}|null
+     */
+    private static function batchProgress(int $batchId, array $partResult): ?array
+    {
+        $batch = MailBatch::find($batchId);
+        if ($batch === null) {
+            return null;
+        }
+        return $partResult + [
             'batch_id'  => $batchId,
             'done'      => (int) $batch['sent_count'] + (int) $batch['skipped_count'],
             'total'     => (int) $batch['total_count'],
             'remaining' => (int) $batch['unclaimed_count'],
-            'finished'  => $batch['open_type'] === null,
+            'finished'  => $batch['finished_at'] !== null,
+            'cancelled' => $batch['cancelled_at'] !== null,
             'pause_ms'  => BulkMailSender::PART_PAUSE_MS,
         ];
     }
@@ -282,7 +311,7 @@ class AdminOrderController
         if ($progress['skipped'] > 0) {
             $message .= " {$progress['skipped']} hoppades över (redan hämtade).";
         }
-        if (!$progress['finished']) {
+        if (!$progress['finished'] && !$progress['cancelled']) {
             $message .= " {$progress['remaining']} kvar: klicka \"Fortsätt utskick\".";
         }
         return $message;

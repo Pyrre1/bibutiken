@@ -209,3 +209,9 @@
   font-weight: 600;
   margin: var(--space-3) 0;
 }
+
+.mail-progress-dialog progress {
+  width: 100%;
+  height: var(--space-4);
+  accent-color: var(--honey-600);
+}
