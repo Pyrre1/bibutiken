@@ -556,39 +556,6 @@ class PreOrder
         if ($productId) self::recalcProductPrices($productId);
     }
 
-    // ── Export tracking ────────────────────────────────────────
-
-    public static function recordExport(array $orderIds): void
-    {
-        $pdo = Database::getConnection();
-        $stmt = $pdo->prepare(
-            'INSERT INTO orders_exported_at (pre_order_id) VALUES (?)'
-        );
-        foreach ($orderIds as $id) {
-            $stmt->execute([(int)$id]);
-        }
-    }
-
-    public static function getExportCounts(array $orderIds): array
-    {
-        // Returns [order_id => count] for how many times each has been exported
-        if (empty($orderIds)) return [];
-        $pdo = Database::getConnection();
-        $placeholders = implode(',', array_fill(0, count($orderIds), '?'));
-        $stmt = $pdo->prepare(
-            "SELECT pre_order_id, COUNT(*) AS cnt
-            FROM orders_exported_at
-            WHERE pre_order_id IN ($placeholders)
-            GROUP BY pre_order_id"
-        );
-        $stmt->execute($orderIds);
-        $result = [];
-        foreach ($stmt->fetchAll() as $row) {
-            $result[(int)$row['pre_order_id']] = (int)$row['cnt'];
-        }
-        return $result;
-    }
-
     // ── Email send queries ─────────────────────────────────────
 
     /**

@@ -366,20 +366,41 @@ class AdminOrderController
 
 public static function exportCsv(): void
     {
-        require_once __DIR__ . '/../../Models/PreOrder.php';
         require_once __DIR__ . '/../../Core/RequestInput.php';
 
         Auth::requireLogin();
 
         error_reporting(E_ALL & ~E_DEPRECATED);
 
-        $pdo  = Database::getConnection();
         $type = RequestInput::string($_GET, 'type', 'all');
         if (!in_array($type, ['all', 'unpicked'])) $type = 'all';
+
+        $labels   = ['all' => 'alla-ordrar', 'unpicked' => 'ej-hamtat'];
+        $filename = 'ordrar-' . $labels[$type] . '-' . date('Y-m-d') . '.csv';
+
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Disposition: attachment; filename="' . $filename . '"');
+
+        $out = fopen('php://output', 'w');
+        self::writeOrdersCsv($out, $type);
+        fclose($out);
+        exit;
+    }
+
+    /**
+     * Writes the order timeline CSV. A stream, not php://output, so it can be tested.
+     * @param resource $out
+     */
+    public static function writeOrdersCsv($out, string $type): void
+    {
+        require_once __DIR__ . '/../../Core/OrderMailStatus.php';
+
+        $pdo = Database::getConnection();
 
         if ($type === 'unpicked') {
             $stmt = $pdo->query(
                 'SELECT o.id, o.order_number, o.created_at, o.is_delivered,
+                        o.info_sent_at, o.paminnelse_sent_at, o.reminders_count,
                         c.name AS customer_name, c.email AS customer_email
                 FROM pre_orders o
                 JOIN customers c ON c.id = o.customer_id
@@ -447,12 +468,6 @@ public static function exportCsv(): void
             $localSaleEvents = $lsStmt->fetchAll();
         }
 
-        $exportCounts = [];
-        if ($type === 'unpicked' && !empty($orderIds)) {
-            PreOrder::recordExport($orderIds);
-            $exportCounts = PreOrder::getExportCounts($orderIds);
-        }
-
         $timeline = [];
         foreach ($orders as $o) {
             $timeline[] = ['sort_date' => $o['created_at'],               'type' => 'order',      'data' => $o];
@@ -465,13 +480,6 @@ public static function exportCsv(): void
         }
         usort($timeline, fn($a, $b) => strcmp($a['sort_date'], $b['sort_date']));
 
-        $labels   = ['all' => 'alla-ordrar', 'unpicked' => 'ej-hamtat'];
-        $filename = 'ordrar-' . $labels[$type] . '-' . date('Y-m-d') . '.csv';
-
-        header('Content-Type: text/csv; charset=utf-8');
-        header('Content-Disposition: attachment; filename="' . $filename . '"');
-
-        $out = fopen('php://output', 'w');
         fwrite($out, "\xEF\xBB\xBF");
 
         $col4header = $type === 'unpicked' ? 'E-post'     : 'Namn';
@@ -491,8 +499,11 @@ public static function exportCsv(): void
                 $orderId   = (int)$data['id'];
                 $date      = date('Y-m-d', strtotime($data['created_at']));
                 if ($type === 'unpicked') {
-                    $count     = $exportCounts[$orderId] ?? 0;
-                    $col5value = $count >= 2 ? 'Påminnelse' : ($count === 1 ? 'Info' : '');
+                    $col5value = OrderMailStatus::label(
+                        $data['info_sent_at'],
+                        (int)$data['reminders_count'],
+                        $data['paminnelse_sent_at']
+                    );
                     $col4value = $data['customer_email'];
                 } else {
                     $col5value = $data['is_delivered'] ? 'Hämtad' : 'Ej hämtad';
@@ -531,9 +542,6 @@ public static function exportCsv(): void
 
             fputcsv($out, $cols, ';', '"', '');
         }
-
-        fclose($out);
-        exit;
     }
 
     private static function formatProductCell(?array $item): string
