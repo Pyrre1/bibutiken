@@ -274,16 +274,55 @@ class Customer
         return $pdo->query('SELECT id, name FROM customer_roles ORDER BY id')->fetchAll();
     }
 
+    /**
+     * Admin role checkboxes. Only changes what changed: a kept role keeps subscribed_at
+     * (the consent date), a removed one is recorded in customer_role_unsubscribed like
+     * an unsubscribe by link. Unknown role ids fail before any change.
+     *
+     * @param list<int> $roleIds
+     */
     public static function setCustomerRoles(int $customerId, array $roleIds): void
     {
-        $pdo = Database::getConnection();
-        $pdo->prepare('DELETE FROM customer_role_assignments WHERE customer_id = ?')
-            ->execute([$customerId]);
-        $stmt = $pdo->prepare(
-            'INSERT INTO customer_role_assignments (customer_id, role_id) VALUES (?, ?)'
-        );
-        foreach ($roleIds as $roleId) {
-            $stmt->execute([$customerId, (int)$roleId]);
+        Database::transaction(static function (PDO $pdo) use ($customerId, $roleIds): void {
+            $wantedRoleIds = array_values(array_unique(array_map('intval', $roleIds)));
+            self::requireKnownRoleIds($pdo, $wantedRoleIds);
+
+            $stmt = $pdo->prepare('SELECT role_id FROM customer_role_assignments WHERE customer_id = ?');
+            $stmt->execute([$customerId]);
+            $currentRoleIds = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+
+            $delete = $pdo->prepare('DELETE FROM customer_role_assignments WHERE customer_id = ? AND role_id = ?');
+            $recordUnsubscribe = $pdo->prepare(
+                'INSERT INTO customer_role_unsubscribed (customer_id, role_id) VALUES (?, ?)'
+            );
+            foreach (array_diff($currentRoleIds, $wantedRoleIds) as $removedRoleId) {
+                $delete->execute([$customerId, $removedRoleId]);
+                $recordUnsubscribe->execute([$customerId, $removedRoleId]);
+            }
+
+            // IGNORE: the customer may confirm the same role by link at the same moment
+            $add = $pdo->prepare('INSERT IGNORE INTO customer_role_assignments (customer_id, role_id) VALUES (?, ?)');
+            foreach (array_diff($wantedRoleIds, $currentRoleIds) as $addedRoleId) {
+                $add->execute([$customerId, $addedRoleId]);
+            }
+        });
+    }
+
+    /**
+     * INSERT IGNORE turns a foreign key error into a warning, so unknown ids are checked first.
+     *
+     * @param list<int> $roleIds
+     */
+    private static function requireKnownRoleIds(PDO $pdo, array $roleIds): void
+    {
+        if ($roleIds === []) {
+            return;
+        }
+        $placeholders = implode(',', array_fill(0, count($roleIds), '?'));
+        $stmt = $pdo->prepare("SELECT COUNT(*) FROM customer_roles WHERE id IN ($placeholders)");
+        $stmt->execute($roleIds);
+        if ((int) $stmt->fetchColumn() !== count($roleIds)) {
+            throw new InvalidArgumentException('Unknown role id in ' . implode(',', $roleIds));
         }
     }
 
