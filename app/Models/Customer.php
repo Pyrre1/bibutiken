@@ -4,6 +4,8 @@ require_once __DIR__ . '/../Core/Database.php';
 
 class Customer
 {
+    private const NO_MAIL_ROLE = 'ingen_mejl';
+
     /**
      * Returns the customer with this email, or creates one with $roleForNewCustomer.
      * Only the public forms call this, where anyone can type any address: an existing
@@ -56,6 +58,8 @@ class Customer
     public static function anonymizeEmail(int $customerId): void
     {
         $pdo = Database::getConnection();
+        // Looked up before any change: a missing role must not leave the customer with no roles
+        $noMailRoleId = self::noMailRoleId($pdo);
 
         $pdo->prepare('UPDATE customers SET email = CONCAT("raderad+", ?, "@begaran.se") WHERE id = ?')
             ->execute([$customerId, $customerId]);
@@ -63,8 +67,8 @@ class Customer
         $pdo->prepare('DELETE FROM customer_role_assignments WHERE customer_id = ?')
             ->execute([$customerId]);
 
-        $pdo->prepare('INSERT INTO customer_role_assignments (customer_id, role_id) VALUES (?, 5)')
-            ->execute([$customerId]);
+        $pdo->prepare('INSERT INTO customer_role_assignments (customer_id, role_id) VALUES (?, ?)')
+            ->execute([$customerId, $noMailRoleId]);
 
         $pdo->prepare('UPDATE mail_log SET recipient = CONCAT("raderad+", ?, "@begaran.se") WHERE customer_id = ?')
             ->execute([$customerId, $customerId]);
@@ -74,6 +78,8 @@ class Customer
     public static function anonymizeCustomer(int $customerId): void
     {
         $pdo = Database::getConnection();
+        // Looked up before any change: a missing role must not leave the customer with no roles
+        $noMailRoleId = self::noMailRoleId($pdo);
 
         $pdo->prepare('UPDATE customers SET email = CONCAT("raderad+", ?, "@begaran.se"), name = "Raderad på begäran" WHERE id = ?')
             ->execute([$customerId, $customerId]);
@@ -81,11 +87,23 @@ class Customer
         $pdo->prepare('DELETE FROM customer_role_assignments WHERE customer_id = ?')
             ->execute([$customerId]);
 
-        $pdo->prepare('INSERT INTO customer_role_assignments (customer_id, role_id) VALUES (?, 5)')
-            ->execute([$customerId]);
+        $pdo->prepare('INSERT INTO customer_role_assignments (customer_id, role_id) VALUES (?, ?)')
+            ->execute([$customerId, $noMailRoleId]);
 
         $pdo->prepare('UPDATE mail_log SET recipient = CONCAT("raderad+", ?, "@begaran.se") WHERE customer_id = ?')
             ->execute([$customerId, $customerId]);
+    }
+
+    /** Role ids differ between databases with another history (live import, id gaps). */
+    private static function noMailRoleId(PDO $pdo): int
+    {
+        $stmt = $pdo->prepare('SELECT id FROM customer_roles WHERE name = ?');
+        $stmt->execute([self::NO_MAIL_ROLE]);
+        $roleId = $stmt->fetchColumn();
+        if ($roleId === false) {
+            throw new RuntimeException('Role ' . self::NO_MAIL_ROLE . ' is missing in customer_roles');
+        }
+        return (int) $roleId;
     }
 
     // Edit customer info
