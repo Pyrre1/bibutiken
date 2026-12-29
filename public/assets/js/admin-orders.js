@@ -362,13 +362,19 @@ document.addEventListener('DOMContentLoaded', function () {
 
     cancelBtn?.addEventListener('click', () => modal.close());
 
-    // Close on backdrop click — but not on drag-release outside textarea
-    let mousedownTarget = null;
+    // Close on a backdrop click only. The dialog's own padding is also e.target === modal,
+    // so test the point against the frame. Both press and release must be outside, so a text
+    // selection dragged out of a field does not close it.
+    function isOutsideFrame(e) {
+      const frame = modal.getBoundingClientRect();
+      return e.clientX < frame.left || e.clientX > frame.right || e.clientY < frame.top || e.clientY > frame.bottom;
+    }
+    let pressedOutside = false;
     modal.addEventListener('mousedown', function (e) {
-      mousedownTarget = e.target;
+      pressedOutside = e.target === modal && isOutsideFrame(e);
     });
     modal.addEventListener('click', function (e) {
-      if (e.target === modal && mousedownTarget === modal) modal.close();
+      if (pressedOutside && e.target === modal && isOutsideFrame(e)) modal.close();
     });
 
     // Live count update on filter change
