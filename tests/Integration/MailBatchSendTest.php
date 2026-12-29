@@ -49,6 +49,9 @@ final class MailBatchSendTest extends TestCase
     private const EMAIL = 'mail-batch-test@example.invalid';
     private const SUBJECT = 'Dina varor har anlänt';
     private const BODY = "Hej {namn},\n{varor}";
+    // Part limit that covers every test batch, for tests about the batch rather than the pace
+    private const WHOLE_BATCH = 100;
+    private const LIVE_INTERVAL_SECONDS = 15;
 
     private RecordingMailer $mailer;
 
@@ -75,8 +78,8 @@ final class MailBatchSendTest extends TestCase
         $orderIds = $this->createOrders(3);
         $batchId  = $this->createBatch(MailBatch::TYPE_ARRIVAL, $orderIds);
 
-        $first  = $this->sender()->sendNext($batchId);
-        $second = $this->sender()->sendNext($batchId);
+        $first  = $this->sender()->sendNext($batchId, self::WHOLE_BATCH);
+        $second = $this->sender()->sendNext($batchId, self::WHOLE_BATCH);
 
         self::assertSame(3, $first['sent']);
         self::assertSame(0, $second['sent']);
@@ -176,7 +179,7 @@ final class MailBatchSendTest extends TestCase
         $batchId  = $this->createBatch(MailBatch::TYPE_ARRIVAL, $orderIds);
         $this->mailer->afterSend = fn() => MailBatch::cancel($batchId);
 
-        $result = $this->sender()->sendNext($batchId);
+        $result = $this->sender()->sendNext($batchId, self::WHOLE_BATCH);
 
         self::assertSame(1, $result['sent']);
         self::assertSame([$orderIds[0]], $this->mailer->sentOrderIds);
@@ -192,9 +195,50 @@ final class MailBatchSendTest extends TestCase
         self::assertSame(1, $this->countOrdersWith('paminnelse_sent_at IS NOT NULL AND reminders_count = 1', $orderIds));
     }
 
+    /** one.com cap (54 follow-up): a mail right after the last one is held back, not sent. */
+    public function testPacedSenderHoldsBackAMailWithinTheInterval(): void
+    {
+        $this->forgetEarlierSends();
+        $orderIds = $this->createOrders(3);
+        $batchId  = $this->createBatch(MailBatch::TYPE_ARRIVAL, $orderIds);
+        $paced    = new BulkMailSender($this->mailer, self::LIVE_INTERVAL_SECONDS);
+
+        $first  = $paced->sendNext($batchId, self::WHOLE_BATCH);
+        $second = $paced->sendNext($batchId, self::WHOLE_BATCH);
+
+        self::assertSame(1, $first['sent'], 'one mail per part, whatever the limit');
+        self::assertTrue($second['throttled']);
+        self::assertSame([$orderIds[0]], $this->mailer->sentOrderIds);
+        self::assertGreaterThan(0, $paced->msUntilNextSend());
+    }
+
+    public function testPacedSenderSendsAgainAfterTheInterval(): void
+    {
+        $this->forgetEarlierSends();
+        $orderIds = $this->createOrders(2);
+        $batchId  = $this->createBatch(MailBatch::TYPE_ARRIVAL, $orderIds);
+        $paced    = new BulkMailSender($this->mailer, self::LIVE_INTERVAL_SECONDS);
+        $paced->sendNext($batchId);
+        Database::getConnection()
+            ->prepare('UPDATE mail_batch_orders SET sent_at = DATE_SUB(sent_at, INTERVAL ? SECOND) WHERE batch_id = ?')
+            ->execute([self::LIVE_INTERVAL_SECONDS, $batchId]);
+
+        $result = $paced->sendNext($batchId);
+
+        self::assertSame(1, $result['sent']);
+        self::assertSame([$orderIds[0], $orderIds[1]], $this->mailer->sentOrderIds);
+    }
+
+    /** Unpaced: tests here are about claims and states, not the host's cap. */
     private function sender(): BulkMailSender
     {
-        return new BulkMailSender($this->mailer);
+        return new BulkMailSender($this->mailer, 0);
+    }
+
+    /** Dev sends from earlier runs must not hold back this test's first mail (rolled back). */
+    private function forgetEarlierSends(): void
+    {
+        Database::getConnection()->exec('UPDATE mail_batch_orders SET sent_at = DATE_SUB(sent_at, INTERVAL 1 DAY) WHERE sent_at IS NOT NULL');
     }
 
     /** @param list<int> $orderIds */

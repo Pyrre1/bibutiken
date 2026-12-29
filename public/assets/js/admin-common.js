@@ -7,7 +7,8 @@
  * @param {string} message - confirmation text
  * @param {function} onConfirm - called if user clicks "Ja"
  */
-function showConfirmPopup(event, message, onConfirm) {
+/** onDismiss (optional): runs when the popup closes without Ja (Nej or a click outside). */
+function showConfirmPopup(event, message, onConfirm, onDismiss) {
   document.querySelectorAll('.admin-confirm-popup').forEach(function (el) { el.remove(); });
 
   const popup = document.createElement('div');
@@ -42,13 +43,18 @@ function showConfirmPopup(event, message, onConfirm) {
     document.removeEventListener('click', outsideClickHandler);
   }
 
+  function dismiss() {
+    close();
+    if (onDismiss) onDismiss();
+  }
+
   function outsideClickHandler(e) {
-    if (!popup.contains(e.target)) close();
+    if (!popup.contains(e.target)) dismiss();
   }
   // Delay binding so the triggering click doesn't immediately close it
   setTimeout(function () { document.addEventListener('click', outsideClickHandler); }, 0);
 
-  popup.querySelector('.admin-confirm-cancel').addEventListener('click', close);
+  popup.querySelector('.admin-confirm-cancel').addEventListener('click', dismiss);
   popup.querySelector('.admin-confirm-yes').addEventListener('click', function () {
     close();
     onConfirm();

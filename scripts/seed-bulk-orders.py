@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Seed many undelivered test orders on the dev stack, to try bulk arrival/reminder mail
-over more than one part (BulkMailSender::BATCH_SIZE) in the browser.
+paced over many parts in the browser (one mail per MAIL_SEND_INTERVAL_SECONDS, 1 s on dev).
 
   python3 scripts/seed-bulk-orders.py --count 120   add 120 customers, one order each
   python3 scripts/seed-bulk-orders.py --cleanup     remove them, their mail_log rows and Mailpit mail
 
 Addresses are bulk-seed-<n>@example.invalid (never deliverable; dev mail goes to Mailpit anyway).
 Seeding first removes an earlier seed, so runs don't pile up.
-While seeded, every bulk send on dev (also scripts/mail-flow-test.py) mails these orders too.
+While seeded, every bulk send on dev (also scripts/mail-flow-test.py) mails these orders too,
+at the same pace: --cleanup before running the mail-flow test.
 Stdlib only.
 """
 import argparse

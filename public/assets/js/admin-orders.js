@@ -140,6 +140,10 @@ document.addEventListener('DOMContentLoaded', function () {
   // ── Mail batch: progress dialog, part after part until done ──
 
   const SENDING_LABEL = 'Skickar…';
+  const KEEP_TAB_OPEN = 'Låt fliken vara öppen.';
+  const MS_PER_MINUTE = 60000;
+  // Long enough to read "Skickat till N kunder." before the page reloads with the same message
+  const AUTO_CLOSE_MS = 2000;
   const CANCEL_QUESTION = 'Avbryt resten av utskicket? Redan skickade mejl går inte att ta tillbaka.';
   const MAIL_TYPE_TITLES = { info: 'Skickar varumail', arrival: 'Skickar varumail', reminder: 'Skickar påminnelse' };
 
@@ -156,9 +160,9 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   /** The confirm popup is placed on <body>; inside an open <dialog> it must move in, or the backdrop hides it. */
-  function confirmInDialog(dialog, anchorBtn, message, onConfirm) {
+  function confirmInDialog(dialog, anchorBtn, message, onConfirm, onDismiss) {
     const rect = anchorBtn.getBoundingClientRect();
-    showConfirmPopup({ clientX: rect.left + rect.width / 2, clientY: rect.top }, message, onConfirm);
+    showConfirmPopup({ clientX: rect.left + rect.width / 2, clientY: rect.top }, message, onConfirm, onDismiss);
     const popup = document.querySelector('.admin-confirm-popup');
     if (popup) {
       dialog.appendChild(popup);
@@ -177,24 +181,37 @@ document.addEventListener('DOMContentLoaded', function () {
     progressDialog.addEventListener('close', function () { window.location.href = '/admin/ordrar'; });
   }
 
+  /** "ca 10 min kvar" from the mails left and the server's pace; empty without a pace. */
+  function timeLeftText(progress) {
+    const msLeft = progress.remaining * progress.interval_ms;
+    if (msLeft <= 0) return '';
+    return msLeft < MS_PER_MINUTE ? ', under 1 min kvar' : ', ca ' + Math.ceil(msLeft / MS_PER_MINUTE) + ' min kvar';
+  }
+
   /**
    * Opens the progress dialog and runs the batch: firstParams either creates it (send_*_mail, sends
-   * nothing) or continues it (banner). Then one request per part until finished, cancelled or stopped.
+   * nothing) or continues it (banner). Then one request per mail, paced by the server's pause_ms, until
+   * finished, cancelled or stopped. While the "Avbryt?" question is open the next mail waits.
    * Stops on an error or a part without progress (every row left keeps failing); the batch then
-   * stays open on the page to continue or cancel.
+   * stays open on the page to continue or cancel. Success reloads the page with the result.
    */
   function runMailBatch(firstParams, mailType) {
     let last = null;
     let sent = 0;
     let skipped = 0;
     let cancelRequested = false;
+    let cancelling = null; // the cancel request's outcome text, once Ja was clicked
+    let held = false;
+    let releaseHold = null;
     const failedOrders = new Set();
 
     function remember(progress) {
       if (last === null || progress.done >= last.done) last = progress;
       progressBar.max = Math.max(progress.total, 1);
       progressBar.value = last.done;
-      if (!cancelRequested) progressText.textContent = SENDING_LABEL + ' ' + last.done + ' av ' + last.total;
+      if (!cancelRequested) {
+        progressText.textContent = SENDING_LABEL + ' ' + last.done + ' av ' + last.total + timeLeftText(last) + '. ' + KEEP_TAB_OPEN;
+      }
     }
 
     function failedText() {
@@ -211,6 +228,20 @@ document.addEventListener('DOMContentLoaded', function () {
       return text;
     }
 
+    function outcome(text, success) {
+      return { text: text, success: success === true };
+    }
+
+    function untilReleased() {
+      return held ? new Promise(function (resolve) { releaseHold = resolve; }) : Promise.resolve();
+    }
+
+    function endHold() {
+      held = false;
+      if (releaseHold) releaseHold();
+      releaseHold = null;
+    }
+
     function step(params) {
       return postJson(params).then(function (progress) {
         sent += progress.sent;
@@ -218,28 +249,33 @@ document.addEventListener('DOMContentLoaded', function () {
         progress.failed_orders.forEach(function (number) { failedOrders.add(number); });
         remember(progress);
         progressCancelBtn.disabled = cancelRequested;
-        if (cancelRequested || progress.cancelled) return cancelledText();
+        if (progress.cancelled) return outcome(cancelledText());
         if (progress.finished) {
-          return 'Skickat till ' + sent + ' kunder.' + (skipped > 0 ? ' ' + skipped + ' hoppades över (redan hämtade).' : '');
+          return outcome('Skickat till ' + sent + ' kunder.' + (skipped > 0 ? ' ' + skipped + ' hoppades över (redan hämtade).' : ''), true);
         }
         const sentAPart = params.action === 'continue_mail_batch';
-        if (sentAPart && progress.sent + progress.skipped === 0) return stoppedText('Inga fler mejl gick att skicka.');
-        return wait(progress.pause_ms).then(function () {
+        // throttled: too soon after the last mail, nothing was tried; not a failure
+        if (sentAPart && !progress.throttled && progress.sent + progress.skipped === 0) {
+          return outcome(stoppedText('Inga fler mejl gick att skicka.'));
+        }
+        return wait(progress.pause_ms).then(untilReleased).then(function () {
+          if (cancelRequested) return cancelling.then(outcome);
           return step({ csrf_token: params.csrf_token, action: 'continue_mail_batch', batch_id: progress.batch_id });
         });
       });
     }
 
     function requestCancel() {
+      held = true;
       confirmInDialog(progressDialog, progressCancelBtn, CANCEL_QUESTION, function () {
         cancelRequested = true;
         progressCancelBtn.disabled = true;
         progressText.textContent = 'Avbryter…';
-        // The part in flight stops at its next mail; its answer then ends the loop
-        postJson({ csrf_token: firstParams.csrf_token, action: 'cancel_mail_batch', batch_id: last.batch_id })
-          .then(remember)
-          .catch(function () { /* the loop's own answer reports the outcome */ });
-      });
+        cancelling = postJson({ csrf_token: firstParams.csrf_token, action: 'cancel_mail_batch', batch_id: last.batch_id })
+          .then(function (progress) { remember(progress); return cancelledText(); },
+                function (error) { return stoppedText('Avbryt gick inte att skicka: ' + messageOf(error)); });
+        endHold();
+      }, endHold);
     }
 
     progressTitle.textContent = MAIL_TYPE_TITLES[mailType] ?? SENDING_LABEL;
@@ -254,13 +290,21 @@ document.addEventListener('DOMContentLoaded', function () {
     progressDialog.showModal();
 
     return step(firstParams)
-      .catch(function (error) { return cancelRequested ? cancelledText() : stoppedText(messageOf(error)); })
-      .then(function (text) {
+      .catch(function (error) {
+        return cancelRequested ? cancelling.then(outcome) : outcome(stoppedText(messageOf(error)));
+      })
+      .then(function (result) {
         batchRunning = false;
-        progressText.textContent = text;
+        progressText.textContent = result.text;
         progressCancelBtn.hidden = true;
         progressCloseBtn.hidden = false;
         progressCloseBtn.focus();
+        // Success needs no reading: the reloaded page shows the same message. Stops stay open to read.
+        if (result.success) {
+          setTimeout(function () {
+            window.location.href = '/admin/ordrar?msg=' + encodeURIComponent(result.text);
+          }, AUTO_CLOSE_MS);
+        }
       });
   }
 

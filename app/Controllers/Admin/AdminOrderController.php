@@ -2,8 +2,9 @@
 
 class AdminOrderController
 {
-    // One part is BulkMailSender::BATCH_SIZE mails; generous even at the SMTP timeout for a few of them
-    private const BULK_SEND_TIME_LIMIT_SECONDS = 300;
+    // One part is one mail (BulkMailSender::BATCH_SIZE); covers the SMTP timeout a few times over
+    private const BULK_SEND_TIME_LIMIT_SECONDS = 120;
+    private const MS_PER_SECOND = 1000;
     private const HTTP_FORBIDDEN = 403;
     private const HTTP_CONFLICT = 409;
     private const HTTP_UNPROCESSABLE = 422;
@@ -276,34 +277,52 @@ class AdminOrderController
         // Hosts may forbid raising it (returns false); the batch then resumes on the next part
         set_time_limit(self::BULK_SEND_TIME_LIMIT_SECONDS);
 
-        $result = (new BulkMailSender(new MailService()))->sendNext($batchId);
-        return self::batchProgress($batchId, $result);
+        $sender = self::bulkMailSender();
+        $result = $sender->sendNext($batchId);
+        return self::batchProgress($batchId, $result, $sender->msUntilNextSend());
+    }
+
+    private static function bulkMailSender(): BulkMailSender
+    {
+        return new BulkMailSender(new MailService(), self::sendIntervalSeconds());
+    }
+
+    private static function sendIntervalSeconds(): int
+    {
+        $config = require __DIR__ . '/../../../config/config.php';
+        return $config['mail']['send_interval_seconds'];
     }
 
     /**
      * This part's result plus the batch totals, or null for an unknown batch.
-     * @param array{sent: int, failed: int, skipped: int, failed_orders: list<string>} $partResult
-     * @return array{batch_id: int, sent: int, failed: int, skipped: int, failed_orders: list<string>, done: int, total: int, remaining: int, finished: bool, cancelled: bool, pause_ms: int}|null
+     * pause_ms: wait before the next part. interval_ms: pace per mail, for the page's time estimate.
+     * @param array{sent: int, failed: int, skipped: int, failed_orders: list<string>, throttled: bool} $partResult
+     * @return array{batch_id: int, sent: int, failed: int, skipped: int, failed_orders: list<string>, throttled: bool, done: int, total: int, remaining: int, finished: bool, cancelled: bool, pause_ms: int, interval_ms: int}|null
      */
-    private static function batchProgress(int $batchId, array $partResult): ?array
+    private static function batchProgress(int $batchId, array $partResult, int $pauseMs = 0): ?array
     {
         $batch = MailBatch::find($batchId);
         if ($batch === null) {
             return null;
         }
         return $partResult + [
-            'batch_id'  => $batchId,
-            'done'      => (int) $batch['sent_count'] + (int) $batch['skipped_count'],
-            'total'     => (int) $batch['total_count'],
-            'remaining' => (int) $batch['unclaimed_count'],
-            'finished'  => $batch['finished_at'] !== null,
-            'cancelled' => $batch['cancelled_at'] !== null,
-            'pause_ms'  => BulkMailSender::PART_PAUSE_MS,
+            'batch_id'    => $batchId,
+            'done'        => (int) $batch['sent_count'] + (int) $batch['skipped_count'],
+            'total'       => (int) $batch['total_count'],
+            'remaining'   => (int) $batch['unclaimed_count'],
+            'finished'    => $batch['finished_at'] !== null,
+            'cancelled'   => $batch['cancelled_at'] !== null,
+            'pause_ms'    => $pauseMs,
+            'interval_ms' => self::sendIntervalSeconds() * self::MS_PER_SECOND,
         ];
     }
 
     private static function progressMessage(array $progress): string
     {
+        if ($progress['throttled']) {
+            $seconds = (int) ceil($progress['pause_ms'] / self::MS_PER_SECOND);
+            return "För tätt inpå förra mejlet. Vänta {$seconds} s och klicka \"Fortsätt utskick\" igen.";
+        }
         $message = "Skickat till {$progress['sent']} kunder.";
         if ($progress['failed'] > 0) {
             $message .= ' Gick inte att skicka: ' . implode(', ', $progress['failed_orders']) . '.';

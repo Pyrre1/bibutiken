@@ -21,5 +21,9 @@ return [
         'smtp_port'     => (int)(($_ENV['MAIL_SMTP_PORT'] ?? '') ?: 587),
         'smtp_user'     => $_ENV['MAIL_FROM'],
         'smtp_pass'     => $_ENV['MAIL_SMTP_PASS'],
+        // Bulk mail pace. one.com: 25 mails per 5 min to other providers, 250 per hour (BEFORE_LIVE.md)
+        'send_interval_seconds' => ($_ENV['MAIL_SEND_INTERVAL_SECONDS'] ?? '') === ''
+            ? 15
+            : (int) $_ENV['MAIL_SEND_INTERVAL_SECONDS'],
     ],
 ];

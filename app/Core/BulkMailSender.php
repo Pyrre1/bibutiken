@@ -5,23 +5,30 @@ require_once __DIR__ . '/../Models/PreOrder.php';
 require_once __DIR__ . '/OrderMailVars.php';
 require_once __DIR__ . '/ErrorSummary.php';
 
-/** Sends the next part of an open mail batch. Safe to run twice at once: rows are claimed first. */
+/**
+ * Sends the next part of an open mail batch. Safe to run twice at once: rows are claimed first.
+ * Paced for the host's send cap: no mail goes out sooner than the send interval after the last one.
+ */
 final class BulkMailSender
 {
-    public const BATCH_SIZE = 50;
-    // Wait between parts, for a host send cap (BEFORE_LIVE.md). The page JS honours it.
-    public const PART_PAUSE_MS = 0;
+    // One mail per part: the page waits the send interval between parts, and Avbryt stops within one mail
+    public const BATCH_SIZE = 1;
+    private const MS_PER_SECOND = 1000;
     // Footer and log role: order mail is about the season's winter feed order
     private const MAIL_ROLE = 'vinterfoder';
 
-    public function __construct(private MailService $mailer)
+    /** @param int $sendIntervalSeconds config mail.send_interval_seconds; 0 turns pacing off */
+    public function __construct(private MailService $mailer, private int $sendIntervalSeconds)
     {
     }
 
     /** Result of a part that sent nothing (create, cancel). */
-    public const NOTHING_SENT = ['sent' => 0, 'failed' => 0, 'skipped' => 0, 'failed_orders' => []];
+    public const NOTHING_SENT = ['sent' => 0, 'failed' => 0, 'skipped' => 0, 'failed_orders' => [], 'throttled' => false];
 
-    /** @return array{sent: int, failed: int, skipped: int, failed_orders: list<string>} failed_orders: order numbers */
+    /**
+     * throttled: too soon after the last mail, nothing was tried; wait msUntilNextSend() and ask again.
+     * @return array{sent: int, failed: int, skipped: int, failed_orders: list<string>, throttled: bool} failed_orders: order numbers
+     */
     public function sendNext(int $batchId, int $limit = self::BATCH_SIZE): array
     {
         $result = self::NOTHING_SENT;
@@ -29,6 +36,13 @@ final class BulkMailSender
         if ($batch === null || $batch['open_type'] === null) {
             return $result;
         }
+        // Server-side, so two tabs or quick no-JS clicks can't double the rate
+        if ($this->msUntilNextSend() > 0) {
+            $result['throttled'] = true;
+            return $result;
+        }
+        // Paced: one mail per part, or the part itself would outrun the host's cap
+        $limit = $this->sendIntervalSeconds > 0 ? min($limit, self::BATCH_SIZE) : $limit;
 
         $candidateIds = MailBatch::unclaimedOrderIds($batchId, $limit);
         $recipients   = PreOrder::getUndeliveredMailRecipientsByIds($candidateIds);
@@ -54,6 +68,19 @@ final class BulkMailSender
 
         MailBatch::finishIfDone($batchId);
         return $result;
+    }
+
+    /** 0 when a mail may go out now. Whole seconds from the database, so a wait can end up to 1 s early. */
+    public function msUntilNextSend(): int
+    {
+        if ($this->sendIntervalSeconds <= 0) {
+            return 0;
+        }
+        $elapsed = MailBatch::secondsSinceLastSend();
+        if ($elapsed === null) {
+            return 0;
+        }
+        return max(0, $this->sendIntervalSeconds - $elapsed) * self::MS_PER_SECOND;
     }
 
     private function sendOne(array $batch, array $recipient): bool

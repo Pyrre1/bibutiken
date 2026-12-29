@@ -124,6 +124,15 @@ class MailBatch
         )->execute([$batchId, $batchId]);
     }
 
+    /** Whole seconds since the last bulk mail of any batch went out, or null if none ever did. */
+    public static function secondsSinceLastSend(): ?int
+    {
+        $seconds = Database::getConnection()
+            ->query('SELECT TIMESTAMPDIFF(SECOND, MAX(sent_at), NOW()) FROM mail_batch_orders')
+            ->fetchColumn();
+        return $seconds === null ? null : (int) $seconds;
+    }
+
     public static function cancel(int $batchId): void
     {
         Database::getConnection()

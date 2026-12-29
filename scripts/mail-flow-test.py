@@ -53,7 +53,9 @@ ROLE = "vinterfoder"
 FORM_WAIT_SECONDS = 11
 MAIL_DELIVERY_WAIT_SECONDS = 1
 REMINDER_MIN_DAYS = 7
-MAX_BATCH_CLICKS = 20  # 20 parts of BulkMailSender::BATCH_SIZE: far more orders than dev holds
+MAX_BATCH_CLICKS = 300  # one mail per click (BulkMailSender::BATCH_SIZE): more orders than dev holds
+# A bit over dev.env's MAIL_SEND_INTERVAL_SECONDS, so clicks are not held back as too soon
+BATCH_CLICK_PAUSE_SECONDS = 1.1
 ARRIVAL_TEMPLATE = "Varor anlända"
 REMINDER_TEMPLATE = "Påminnelse"
 LEFTOVER_PLACEHOLDER = re.compile(r"\{[^{}]*\}")
@@ -296,13 +298,14 @@ def send_reminder(admin: Browser, token: str) -> int:
 
 
 def send_batch(admin: Browser, token: str, fields: dict) -> int:
-    """One send click, then "Skicka nästa" until the batch is done (dev may hold more orders than one part).
+    """One send click, then "Fortsätt utskick" at the send pace until the batch is done (one mail per click).
     Returns the status of the first click: 303 when a batch was sent (PRG), 200 for a form error."""
     status, _ = admin.request("/admin/ordrar", {"csrf_token": token, **fields}, follow_redirects=False)
     for _ in range(MAX_BATCH_CLICKS):
         batch_id = sql("SELECT id FROM mail_batches WHERE open_type IS NOT NULL LIMIT 1")
         if not batch_id:
             return status
+        time.sleep(BATCH_CLICK_PAUSE_SECONDS)
         admin.request("/admin/ordrar", {"csrf_token": token, "action": "continue_mail_batch", "batch_id": batch_id},
                       follow_redirects=False)
     sys.exit(f"Mail batch still open after {MAX_BATCH_CLICKS} clicks: sends keep failing?")

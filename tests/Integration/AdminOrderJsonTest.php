@@ -26,6 +26,7 @@ final class AdminOrderJsonTest extends TestCase
     private const CSRF_TOKEN = 'test-csrf-token';
     private const EMAIL = 'admin-order-json-test@example.invalid';
     private const SUBJECT = 'Dina varor har anlänt';
+    private const LIVE_INTERVAL_SECONDS = '15';
 
     protected function setUp(): void
     {
@@ -40,6 +41,8 @@ final class AdminOrderJsonTest extends TestCase
         $_SESSION = ['csrf_token' => self::CSRF_TOKEN, 'admin_id' => 1];
         $_SERVER['HTTP_ACCEPT'] = 'application/json';
         $_SERVER['REQUEST_METHOD'] = 'POST';
+        // Unpaced unless a test sets it: dev.env's pace would hold back back-to-back parts
+        $_ENV['MAIL_SEND_INTERVAL_SECONDS'] = '0';
     }
 
     protected function tearDown(): void
@@ -115,6 +118,25 @@ final class AdminOrderJsonTest extends TestCase
         self::assertSame(['sent' => 1, 'remaining' => 0, 'finished' => true],
             $this->pick($second, ['sent', 'remaining', 'finished']));
         self::assertNotNull($this->orderColumn($orderIds[0], 'info_sent_at'));
+    }
+
+    /** Paced: a continue right after a mail sends nothing and tells the page how long to wait. */
+    public function testContinueTooSoonIsThrottledWithPause(): void
+    {
+        $_ENV['MAIL_SEND_INTERVAL_SECONDS'] = self::LIVE_INTERVAL_SECONDS;
+        // Dev sends from earlier runs must not hold back the first mail (rolled back)
+        Database::getConnection()->exec('UPDATE mail_batch_orders SET sent_at = DATE_SUB(sent_at, INTERVAL 1 DAY) WHERE sent_at IS NOT NULL');
+        $this->createOrders(2);
+        $created = $this->post($this->sendFields());
+
+        $first  = $this->continueBatch($created['batch_id']);
+        $second = $this->continueBatch($created['batch_id']);
+
+        self::assertSame(['sent' => 1, 'throttled' => false, 'interval_ms' => 15000],
+            $this->pick($first, ['sent', 'throttled', 'interval_ms']));
+        self::assertSame(['sent' => 0, 'throttled' => true, 'remaining' => 1],
+            $this->pick($second, ['sent', 'throttled', 'remaining']));
+        self::assertGreaterThan(0, $second['pause_ms']);
     }
 
     public function testContinueOfFinishedBatchIs409(): void
