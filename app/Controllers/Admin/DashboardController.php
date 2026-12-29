@@ -5,6 +5,7 @@ class DashboardController
     public static function index(): void
     {
         require_once __DIR__ . '/../../Models/Dashboard.php';
+        require_once __DIR__ . '/../../Models/CustomerRetention.php';
         require_once __DIR__ . '/../../Models/Product.php';
         require_once __DIR__ . '/../../Models/HoursPlan.php';
         require_once __DIR__ . '/../../Models/Settings.php';
@@ -15,6 +16,7 @@ class DashboardController
 
         $previousLoginAt = $_SESSION['previous_login_at'] ?? null;
         $stats = Dashboard::getDashboardStats($previousLoginAt);
+        $inactiveCustomers = CustomerRetention::countInactive(CustomerRetention::currentCutoffDate());
 
         [[$thisYear, $thisWeekNum], [$nextYear, $nextWeekNum]] = DateHelper::thisAndNextWeek(new DateTime());
 

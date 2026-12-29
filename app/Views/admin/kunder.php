@@ -87,6 +87,22 @@
         </tbody>
     </table>
     <div id="customers-pagination" class="admin-pagination"></div>
+
+    <?php if ($inactiveCount > 0): ?>
+        <?php $lastInactiveYear = (int) substr($retentionCutoff, 0, 4) - 1; ?>
+        <form method="post" style="margin-top:var(--space-5)">
+            <input type="hidden" name="csrf_token" value="<?= Security::e(Security::csrfToken()) ?>">
+            <input type="hidden" name="action" value="prune_inactive">
+            <p>
+                <?= $inactiveCount ?> kunder har inte beställt, anmält sig eller fått en ny roll sedan <?= $lastInactiveYear ?> eller tidigare.
+                Gallring raderar kunden och mejlloggen. Beställningarna finns kvar utan namn, så lagersaldot påverkas inte.
+            </p>
+            <button type="submit" class="btn-danger"
+                onclick="return confirm('Radera <?= $inactiveCount ?> kunder permanent? Det går inte att ångra.')">
+                Gallra gamla kunder
+            </button>
+        </form>
+    <?php endif; ?>
 <?php endif; ?>
 
 <?php if ($customer): ?>

@@ -15,6 +15,10 @@ class MailService
 
     // PHPMailer's default is 300 s per SMTP command: one hanging mail would eat a whole bulk request
     private const SMTP_TIMEOUT_SECONDS = 30;
+    /** Retention (130): who got which mail, kept 2 years. */
+    private const MAIL_LOG_RETENTION_YEARS = 2;
+    /** Rows without customer are unconfirmed reminder sign-ups (143): no consent, so kept only until about the next order season. */
+    private const UNLINKED_RETENTION_DAYS = 90;
 
     private array $config;
     private ?PHPMailer $phpMailer = null;
@@ -251,9 +255,19 @@ class MailService
                 ':success'     => $success ? 1 : 0,
                 ':error_msg'   => $errorMsg,
             ]);
+            self::pruneLog($db);
         } catch (PDOException $e) {
             // Log failure must never crash the app — silently ignore
             error_log('MailService::log failed (SQLSTATE ' . $e->getCode() . '): ' . ErrorSummary::forLog($e));
         }
+    }
+
+    /** Lazy cleanup on every logged send, like the other logs: no cron on one.com. */
+    private static function pruneLog(PDO $db): void
+    {
+        $db->prepare('DELETE FROM mail_log WHERE sent_at < DATE_SUB(NOW(), INTERVAL ? YEAR)')
+            ->execute([self::MAIL_LOG_RETENTION_YEARS]);
+        $db->prepare('DELETE FROM mail_log WHERE customer_id IS NULL AND sent_at < DATE_SUB(NOW(), INTERVAL ? DAY)')
+            ->execute([self::UNLINKED_RETENTION_DAYS]);
     }
 }

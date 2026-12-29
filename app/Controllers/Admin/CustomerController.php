@@ -8,6 +8,7 @@ class CustomerController
     public static function index(): void
     {
         require_once __DIR__ . '/../../Models/Customer.php';
+        require_once __DIR__ . '/../../Models/CustomerRetention.php';
         require_once __DIR__ . '/../../Core/RequestInput.php';
 
         Auth::requireLogin();
@@ -64,6 +65,10 @@ class CustomerController
                     Customer::setCustomerRoles($customerId, $roleIds);
                     $message = 'Roller uppdaterade.';
                     $viewId  = $customerId;
+
+                } elseif ($action === 'prune_inactive') {
+                    $prunedCount = CustomerRetention::pruneInactive(CustomerRetention::currentCutoffDate());
+                    $message     = $prunedCount . ' kunder gallrade.';
                 }
             }
         }
@@ -81,6 +86,8 @@ class CustomerController
 
         $customer = null;
         $allRoles = Customer::getAllRoles();
+        $retentionCutoff = CustomerRetention::currentCutoffDate();
+        $inactiveCount   = $allCustomers !== [] ? CustomerRetention::countInactive($retentionCutoff) : 0;
 
         if ($viewId) {
             $customer = Customer::getCustomerById($viewId);
@@ -136,7 +143,7 @@ public static function exportCsv(): void
         exit;
     }
 
-    /** Customers are never deleted, so an unknown id only comes from a tampered request. */
+    /** Customers are deleted only by "Gallra gamla kunder", so an unknown id is a tampered request (or a stale tab). */
     private static function requireExistingCustomer(int $customerId): void
     {
         if (Customer::getCustomerById($customerId) === null) {
