@@ -58,6 +58,22 @@
 <?php endif; ?>
 
 <?php if (!empty($allCustomers) && !$customer): ?>
+    <?php if ($inactiveCount > 0): ?>
+        <?php $lastInactiveYear = (int) substr($retentionCutoff, 0, 4) - 1; ?>
+        <form method="post" id="gallra" style="margin-bottom:var(--space-4)">
+            <input type="hidden" name="csrf_token" value="<?= Security::e(Security::csrfToken()) ?>">
+            <input type="hidden" name="action" value="prune_inactive">
+            <p>
+                <?= $inactiveCount ?> kunder har inte beställt, anmält sig eller fått en ny roll sedan <?= $lastInactiveYear ?> eller tidigare.
+                Gallring raderar kunden och mejlloggen. Beställningarna finns kvar utan namn, så lagersaldot påverkas inte.
+            </p>
+            <button type="submit" class="btn-danger"
+                onclick="return confirm('Radera <?= $inactiveCount ?> kunder permanent? Det går inte att ångra.')">
+                Gallra gamla kunder
+            </button>
+        </form>
+    <?php endif; ?>
+
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:var(--space-3)">
         <span class="muted"><?= count($allCustomers) ?> kunder</span>
         <a href="/admin/exportera/kunder<?= $roleFilter ? '?role='.urlencode($roleFilter) : '' ?>">
@@ -88,21 +104,6 @@
     </table>
     <div id="customers-pagination" class="admin-pagination"></div>
 
-    <?php if ($inactiveCount > 0): ?>
-        <?php $lastInactiveYear = (int) substr($retentionCutoff, 0, 4) - 1; ?>
-        <form method="post" style="margin-top:var(--space-5)">
-            <input type="hidden" name="csrf_token" value="<?= Security::e(Security::csrfToken()) ?>">
-            <input type="hidden" name="action" value="prune_inactive">
-            <p>
-                <?= $inactiveCount ?> kunder har inte beställt, anmält sig eller fått en ny roll sedan <?= $lastInactiveYear ?> eller tidigare.
-                Gallring raderar kunden och mejlloggen. Beställningarna finns kvar utan namn, så lagersaldot påverkas inte.
-            </p>
-            <button type="submit" class="btn-danger"
-                onclick="return confirm('Radera <?= $inactiveCount ?> kunder permanent? Det går inte att ångra.')">
-                Gallra gamla kunder
-            </button>
-        </form>
-    <?php endif; ?>
 <?php endif; ?>
 
 <?php if ($customer): ?>

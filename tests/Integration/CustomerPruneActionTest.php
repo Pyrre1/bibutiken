@@ -50,6 +50,10 @@ final class CustomerPruneActionTest extends TestCase
         $page = $this->runController([]);
 
         self::assertStringContainsString('Gallra gamla kunder', $page);
+        $formPosition  = strpos($page, 'id="gallra"');
+        $tablePosition = strpos($page, 'id="customers-table"');
+        self::assertNotFalse($formPosition, 'dashboard card links to #gallra');
+        self::assertLessThan($tablePosition, $formPosition, 'above the list: no scrolling through every page');
     }
 
     public function testPrunePostDeletesInactiveCustomer(): void
@@ -77,7 +81,7 @@ final class CustomerPruneActionTest extends TestCase
             $page = (string) ob_get_clean();
         }
 
-        self::assertStringContainsString('Kan gallras', $page);
+        self::assertStringContainsString('href="/admin/kunder#gallra"', $page);
     }
 
     /** @param array<string, string> $post */

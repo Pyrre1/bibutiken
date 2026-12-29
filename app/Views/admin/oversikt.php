@@ -54,7 +54,7 @@
                 </div>
 
                 <?php if ($inactiveCustomers > 0): ?>
-                    <a href="/admin/kunder" class="dash-card">
+                    <a href="/admin/kunder#gallra" class="dash-card">
                         <div class="dash-card__value"><?= $inactiveCustomers ?></div>
                         <div class="dash-card__label">Kan gallras (inte aktiva på 3 säsonger)</div>
                     </a>
