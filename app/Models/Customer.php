@@ -5,6 +5,8 @@ require_once __DIR__ . '/../Core/Database.php';
 class Customer
 {
     private const NO_MAIL_ROLE = 'ingen_mejl';
+    private const ANONYMIZED_NAME = 'Raderad på begäran';
+    private const ERASED_SUBJECT = '(raderad)';
 
     /**
      * Returns the customer with this email, or creates one with $roleForNewCustomer.
@@ -54,44 +56,80 @@ class Customer
         return $stmt->fetchAll();
     }
 
-    // Remove email only (GDPR request - keep name for records)
+    /**
+     * "Stoppa all e-post": no more mail, order history and name kept (decision 2026-12-22).
+     * Not a GDPR erase: an erase request is anonymizeCustomer().
+     */
     public static function anonymizeEmail(int $customerId): void
     {
-        $pdo = Database::getConnection();
-        // Looked up before any change: a missing role must not leave the customer with no roles
-        $noMailRoleId = self::noMailRoleId($pdo);
-
-        $pdo->prepare('UPDATE customers SET email = CONCAT("raderad+", ?, "@begaran.se") WHERE id = ?')
-            ->execute([$customerId, $customerId]);
-
-        $pdo->prepare('DELETE FROM customer_role_assignments WHERE customer_id = ?')
-            ->execute([$customerId]);
-
-        $pdo->prepare('INSERT INTO customer_role_assignments (customer_id, role_id) VALUES (?, ?)')
-            ->execute([$customerId, $noMailRoleId]);
-
-        $pdo->prepare('UPDATE mail_log SET recipient = CONCAT("raderad+", ?, "@begaran.se") WHERE customer_id = ?')
-            ->execute([$customerId, $customerId]);
+        self::anonymize($customerId, false);
     }
 
-    // Full anonymize - keep record but remove all personal info
+    /** GDPR erase: name and address removed everywhere the app keeps them; orders kept. */
     public static function anonymizeCustomer(int $customerId): void
     {
-        $pdo = Database::getConnection();
-        // Looked up before any change: a missing role must not leave the customer with no roles
-        $noMailRoleId = self::noMailRoleId($pdo);
+        self::anonymize($customerId, true);
+    }
 
-        $pdo->prepare('UPDATE customers SET email = CONCAT("raderad+", ?, "@begaran.se"), name = "Raderad på begäran" WHERE id = ?')
-            ->execute([$customerId, $customerId]);
+    /** One transaction: a failure part-way must not leave the customer without the ingen_mejl block. */
+    private static function anonymize(int $customerId, bool $removeName): void
+    {
+        Database::transaction(static function (PDO $pdo) use ($customerId, $removeName): void {
+            // Looked up before any change: a missing role must not leave the customer with no roles
+            $noMailRoleId = self::noMailRoleId($pdo);
+            $oldEmail = self::emailOf($pdo, $customerId);
+            $anonymizedEmail = 'raderad+' . $customerId . '@begaran.se';
 
-        $pdo->prepare('DELETE FROM customer_role_assignments WHERE customer_id = ?')
-            ->execute([$customerId]);
+            $pdo->prepare('UPDATE customers SET email = ? WHERE id = ?')
+                ->execute([$anonymizedEmail, $customerId]);
+            if ($removeName) {
+                $pdo->prepare('UPDATE customers SET name = ? WHERE id = ?')
+                    ->execute([self::ANONYMIZED_NAME, $customerId]);
+            }
 
-        $pdo->prepare('INSERT INTO customer_role_assignments (customer_id, role_id) VALUES (?, ?)')
-            ->execute([$customerId, $noMailRoleId]);
+            $pdo->prepare('DELETE FROM customer_role_assignments WHERE customer_id = ?')
+                ->execute([$customerId]);
+            $pdo->prepare('INSERT INTO customer_role_assignments (customer_id, role_id) VALUES (?, ?)')
+                ->execute([$customerId, $noMailRoleId]);
 
-        $pdo->prepare('UPDATE mail_log SET recipient = CONCAT("raderad+", ?, "@begaran.se") WHERE customer_id = ?')
-            ->execute([$customerId, $customerId]);
+            self::scrubMailLog($pdo, $customerId, $oldEmail, $anonymizedEmail, $removeName);
+
+            $pdo->prepare('DELETE FROM preorder_rejected_log WHERE LOWER(attempted_email) = ?')
+                ->execute([$oldEmail]);
+        });
+    }
+
+    /**
+     * Rows without customer_id (reminder confirmation mails, 28b) are found by address.
+     * error_msg is PHPMailer's ErrorInfo, which can name the address; the subject has
+     * placeholders substituted, so it can hold the name.
+     */
+    private static function scrubMailLog(
+        PDO $pdo,
+        int $customerId,
+        string $oldEmail,
+        string $anonymizedEmail,
+        bool $removeName
+    ): void {
+        $subjectSql = $removeName ? ', subject = ?' : '';
+        $params = $removeName
+            ? [$anonymizedEmail, self::ERASED_SUBJECT, $customerId, $oldEmail]
+            : [$anonymizedEmail, $customerId, $oldEmail];
+        $pdo->prepare(
+            "UPDATE mail_log SET recipient = ?, error_msg = NULL{$subjectSql}
+             WHERE customer_id = ? OR LOWER(recipient) = ?"
+        )->execute($params);
+    }
+
+    private static function emailOf(PDO $pdo, int $customerId): string
+    {
+        $stmt = $pdo->prepare('SELECT email FROM customers WHERE id = ?');
+        $stmt->execute([$customerId]);
+        $email = $stmt->fetchColumn();
+        if ($email === false) {
+            throw new RuntimeException('Customer ' . $customerId . ' does not exist');
+        }
+        return strtolower((string) $email);
     }
 
     /** Role ids differ between databases with another history (live import, id gaps). */
