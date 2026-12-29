@@ -276,7 +276,7 @@
             <label class="modal-label" for="info-subject">Ämne</label>
             <input type="text" name="mail_subject" id="info-subject" required
                 class="modal-subject-input"
-                value="<?= Security::e($mailTemplates['Varor anlända']['amne'] ?? '') ?>">
+                value="<?= Security::e($arrivalTemplate['amne'] ?? '') ?>">
 
             <label class="modal-label">
                 Brödtext
@@ -290,7 +290,7 @@
             </div>
 
             <textarea name="mail_body" id="info-body" rows="10" required
-                class="modal-textarea"><?= Security::e($mailTemplates['Varor anlända']['brodtext'] ?? '') ?></textarea>
+                class="modal-textarea"><?= Security::e($arrivalTemplate['brodtext'] ?? '') ?></textarea>
 
             <div class="modal-actions">
                 <button type="button" id="btn-info-cancel" class="btn-secondary">Avbryt</button>
@@ -327,7 +327,7 @@
             <label class="modal-label" for="reminder-subject">Ämne</label>
             <input type="text" name="mail_subject" id="reminder-subject" required
                 class="modal-subject-input"
-                value="<?= Security::e($mailTemplates['Påminnelse']['amne'] ?? '') ?>">
+                value="<?= Security::e($reminderTemplate['amne'] ?? '') ?>">
 
             <label class="modal-label">
                 Brödtext
@@ -341,7 +341,7 @@
             </div>
 
             <textarea name="mail_body" id="reminder-body" rows="10" required
-                class="modal-textarea"><?= Security::e($mailTemplates['Påminnelse']['brodtext'] ?? '') ?></textarea>
+                class="modal-textarea"><?= Security::e($reminderTemplate['brodtext'] ?? '') ?></textarea>
 
             <div class="modal-actions">
                 <button type="button" id="btn-reminder-cancel" class="btn-secondary">Avbryt</button>

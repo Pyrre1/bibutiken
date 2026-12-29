@@ -94,6 +94,18 @@ final class OrderConfirmationResubscribeTest extends TestCase
         self::assertStringNotContainsString(self::SUBSCRIBE_PATH, $this->onlyConfirmationText());
     }
 
+    /** The confirmation is found by its system key, not its editable name (40). */
+    public function testRenamedConfirmationTemplateStillSends(): void
+    {
+        Database::getConnection()->exec(
+            "UPDATE mail_templates SET namn = 'Omdöpt bekräftelse' WHERE system_key = 'order_confirmation'"
+        );
+
+        $this->postOrder();
+
+        $this->onlyConfirmationText();
+    }
+
     private function onlyConfirmationText(): string
     {
         $messages = $this->messagesTo(self::EMAIL);

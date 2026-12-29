@@ -9,6 +9,7 @@ class AdminMailController
         require_once __DIR__ . '/../../Core/MailService.php';
         require_once __DIR__ . '/../../Core/OrderMailVars.php';
         require_once __DIR__ . '/../../Core/RequestInput.php';
+        require_once __DIR__ . '/../../Models/MailTemplate.php';
 
         Auth::requireLogin();
 
@@ -31,7 +32,11 @@ class AdminMailController
                     $namn     = trim(RequestInput::string($_POST, 'namn'));
                     $amne     = trim(RequestInput::string($_POST, 'amne'));
                     $brodtext = trim(RequestInput::string($_POST, 'brodtext'));
-                    $roll     = trim(RequestInput::string($_POST, 'roll'));
+                    // A system template keeps its stored role: the app looks it up by key, not role
+                    $systemTemplate = self::systemTemplate($id);
+                    $roll = $systemTemplate !== null
+                        ? $systemTemplate['roll']
+                        : trim(RequestInput::string($_POST, 'roll'));
                     $unknownPlaceholders = OrderMailVars::unknownPlaceholders($amne . "\n" . $brodtext);
 
                     if ($namn === '' || $amne === '' || $brodtext === '' || $roll === '') {
@@ -71,7 +76,9 @@ class AdminMailController
 
                 } elseif ($action === 'delete_template') {
                     $id = RequestInput::int($_POST, 'template_id');
-                    if ($id > 0) {
+                    if (self::systemTemplate($id) !== null) {
+                        $error = 'Systemmallar kan inte tas bort.';
+                    } elseif ($id > 0) {
                         $pdo->prepare('DELETE FROM mail_templates WHERE id = ?')->execute([$id]);
                         $message = 'Mall borttagen.';
                     }
@@ -81,7 +88,7 @@ class AdminMailController
 
         // Fetch all templates, newest first within each roll
         $templates = $pdo->query(
-            'SELECT id, namn, amne, brodtext, roll, created_at, updated_at
+            'SELECT id, system_key, namn, amne, brodtext, roll, created_at, updated_at
               FROM mail_templates
               ORDER BY roll ASC, namn ASC'
         )->fetchAll();
@@ -94,6 +101,16 @@ class AdminMailController
         require __DIR__ . '/../../Views/admin/_header.php';
         require __DIR__ . '/../../Views/admin/mejl.php';
         require __DIR__ . '/../../Views/admin/_footer.php';
+    }
+
+    /** @return array{system_key: string, roll: string}|null The template's system fields, or null if it has none. */
+    private static function systemTemplate(int $templateId): ?array
+    {
+        if ($templateId <= 0) {
+            return null;
+        }
+        $fields = MailTemplate::findSystemFields($templateId);
+        return $fields !== null && $fields['system_key'] !== null ? $fields : null;
     }
 
     /**

@@ -56,8 +56,8 @@ REMINDER_MIN_DAYS = 7
 MAX_BATCH_CLICKS = 300  # one mail per click (BulkMailSender::BATCH_SIZE): more orders than dev holds
 # A bit over dev.env's MAIL_SEND_INTERVAL_SECONDS, so clicks are not held back as too soon
 BATCH_CLICK_PAUSE_SECONDS = 1.1
-ARRIVAL_TEMPLATE = "Varor anlända"
-REMINDER_TEMPLATE = "Påminnelse"
+ARRIVAL_TEMPLATE = "arrival"  # mail_templates.system_key
+REMINDER_TEMPLATE = "reminder"
 LEFTOVER_PLACEHOLDER = re.compile(r"\{[^{}]*\}")
 
 failures: list[str] = []
@@ -95,10 +95,10 @@ def has_role(cid: int, role: str) -> bool:
     ) == "1"
 
 
-def template(name: str) -> tuple[str, str]:
-    row = sql(f"SELECT HEX(amne), HEX(brodtext) FROM mail_templates WHERE namn = {sql_quote(name)} AND roll = '{ROLE}'")
+def template(key: str) -> tuple[str, str]:
+    row = sql(f"SELECT HEX(amne), HEX(brodtext) FROM mail_templates WHERE system_key = {sql_quote(key)}")
     if not row:
-        sys.exit(f"Mail template '{name}' missing in mail_templates")
+        sys.exit(f"Mail template with system_key '{key}' missing in mail_templates (run db/024)")
     # HEX: the batch client would escape newlines and tabs in the raw text
     subject_hex, body_hex = row.split("\t")
     return bytes.fromhex(subject_hex).decode(), bytes.fromhex(body_hex).decode()

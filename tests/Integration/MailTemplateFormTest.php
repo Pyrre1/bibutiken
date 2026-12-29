@@ -114,6 +114,78 @@ final class MailTemplateFormTest extends TestCase
         self::assertSame(1, $this->countTemplatesWithSubject(self::TYPED_SUBJECT));
     }
 
+    /** System templates (40): text editable, role locked even if a different one is posted. */
+    public function testSystemTemplateRenameKeepsRoleAndKey(): void
+    {
+        $templateId = $this->systemTemplateId('arrival');
+
+        $page = $this->post([
+            'csrf_token'  => self::CSRF_TOKEN,
+            'template_id' => (string) $templateId,
+            'namn'        => 'Omdöpt mall',
+            'amne'        => self::TYPED_SUBJECT,
+            'brodtext'    => self::STORED_BODY,
+            'roll'        => 'generell',
+        ]);
+
+        self::assertStringContainsString('Mall uppdaterad.', $page);
+        $row = $this->templateRow($templateId);
+        self::assertSame('Omdöpt mall', $row['namn']);
+        self::assertSame('vinterfoder', $row['roll']);
+        self::assertSame('arrival', $row['system_key']);
+    }
+
+    public function testSystemTemplateDeleteIsRefused(): void
+    {
+        $templateId = $this->systemTemplateId('order_confirmation');
+
+        $page = $this->post([
+            'action'      => 'delete_template',
+            'csrf_token'  => self::CSRF_TOKEN,
+            'template_id' => (string) $templateId,
+        ]);
+
+        self::assertStringContainsString('Systemmallar kan inte tas bort.', $page);
+        self::assertNotNull($this->templateRow($templateId));
+    }
+
+    public function testSystemTemplateCardHasNoRoleSelectOrDeleteButton(): void
+    {
+        $templateId = $this->systemTemplateId('reminder');
+
+        $page = $this->get();
+
+        self::assertStringNotContainsString('id="roll-' . $templateId . '"', $page);
+        self::assertStringNotContainsString('data-id="' . $templateId . '"', $page);
+    }
+
+    private function systemTemplateId(string $systemKey): int
+    {
+        $stmt = Database::getConnection()->prepare('SELECT id FROM mail_templates WHERE system_key = ?');
+        $stmt->execute([$systemKey]);
+        $id = $stmt->fetchColumn();
+        self::assertNotFalse($id, "System template '$systemKey' missing. Run db/024 on the dev database.");
+        return (int) $id;
+    }
+
+    /** @return array<string, mixed>|null */
+    private function templateRow(int $templateId): ?array
+    {
+        $stmt = Database::getConnection()->prepare('SELECT namn, roll, system_key FROM mail_templates WHERE id = ?');
+        $stmt->execute([$templateId]);
+        $row = $stmt->fetch();
+        return $row === false ? null : $row;
+    }
+
+    private function get(): string
+    {
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        $_POST = [];
+        ob_start();
+        AdminMailController::index();
+        return (string) ob_get_clean();
+    }
+
     /** @return array<string, string> */
     private function newTemplateParams(string $role): array
     {
@@ -155,7 +227,7 @@ final class MailTemplateFormTest extends TestCase
     private function post(array $params): string
     {
         $_SERVER['REQUEST_METHOD'] = 'POST';
-        $_POST = ['action' => 'save_template'] + $params;
+        $_POST = $params + ['action' => 'save_template'];
         ob_start();
         AdminMailController::index();
         return (string) ob_get_clean();

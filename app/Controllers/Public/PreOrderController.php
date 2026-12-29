@@ -24,6 +24,7 @@ class PreOrderController
         require_once __DIR__ . '/../../Models/Product.php';
         require_once __DIR__ . '/../../Models/Settings.php';
         require_once __DIR__ . '/../../Models/Customer.php';
+        require_once __DIR__ . '/../../Models/MailTemplate.php';
         require_once __DIR__ . '/../../Core/Security.php';
         require_once __DIR__ . '/../../Core/OrderMailVars.php';
         require_once __DIR__ . '/../../Core/ErrorSummary.php';
@@ -273,18 +274,9 @@ class PreOrderController
         $varaPlain = implode("\n", $lines);
         $varaHtml  = implode('<br>', array_map('htmlspecialchars', $lines));
 
-        // Fetch confirmation template from DB
-        $pdo      = Database::getConnection();
-        $tmplStmt = $pdo->prepare(
-            "SELECT amne, brodtext FROM mail_templates
-            WHERE namn = 'Orderbekräftelse' AND roll = 'vinterfoder'
-            LIMIT 1"
-        );
-        $tmplStmt->execute();
-        $tmpl = $tmplStmt->fetch();
-
-        if (!$tmpl) {
-            error_log('sendConfirmation: Orderbekräftelse template not found in mail_templates');
+        $tmpl = MailTemplate::findBySystemKey(MailTemplate::KEY_ORDER_CONFIRMATION);
+        if ($tmpl === null) {
+            error_log('sendConfirmation: no mail_templates row with system_key order_confirmation');
             return;
         }
 

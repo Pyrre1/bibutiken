@@ -29,6 +29,11 @@
     foreach ($templates as $t) {
         $grouped[$t['roll']][] = $t;
     }
+    $systemTemplateUses = [
+        MailTemplate::KEY_ORDER_CONFIRMATION => 'orderbekräftelsen',
+        MailTemplate::KEY_ARRIVAL            => 'mejlet "Varor anlända" på Beställningar',
+        MailTemplate::KEY_REMINDER           => 'påminnelsen på Beställningar',
+    ];
     ?>
     <?php foreach ($grouped as $roll => $group): ?>
         <h2 style="margin-top:var(--space-6);margin-bottom:var(--space-2);
@@ -41,6 +46,7 @@
             // After a failed save, show what the owner typed, not the stored row.
             $isFailed = $failedTemplate !== null && $failedTemplate['id'] === (int)$t['id'];
             $form     = $isFailed ? $failedTemplate : $t;
+            $isSystem = $t['system_key'] !== null;
             ?>
             <details class="mail-template-card" id="tmpl-<?= $t['id'] ?>"<?= $isFailed ? ' open' : '' ?>>
                 <summary class="mail-template-summary">
@@ -60,15 +66,23 @@
                           value="<?= Security::e($form['namn']) ?>" required
                           class="modal-subject-input">
 
-                    <label class="modal-label" for="roll-<?= $t['id'] ?>">Roll</label>
-                    <select id="roll-<?= $t['id'] ?>" name="roll" class="modal-subject-input">
-                        <?php foreach ($allRoles as $r): ?>
-                            <option value="<?= Security::e($r) ?>"
-                                <?= $r === $form['roll'] ? 'selected' : '' ?>>
-                                <?= Security::e($r) ?>
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
+                    <?php if ($isSystem): ?>
+                        <p class="modal-hint">
+                            Roll: <?= Security::e($t['roll']) ?>.
+                            Systemmall: används för <?= Security::e($systemTemplateUses[$t['system_key']] ?? $t['system_key']) ?>.
+                            Rollen kan inte ändras och mallen kan inte tas bort.
+                        </p>
+                    <?php else: ?>
+                        <label class="modal-label" for="roll-<?= $t['id'] ?>">Roll</label>
+                        <select id="roll-<?= $t['id'] ?>" name="roll" class="modal-subject-input">
+                            <?php foreach ($allRoles as $r): ?>
+                                <option value="<?= Security::e($r) ?>"
+                                    <?= $r === $form['roll'] ? 'selected' : '' ?>>
+                                    <?= Security::e($r) ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    <?php endif; ?>
 
                     <label class="modal-label" for="amne-<?= $t['id'] ?>">Ämnesrad</label>
                     <input type="text" id="amne-<?= $t['id'] ?>" name="amne"
@@ -93,11 +107,13 @@
 
                     <div class="form-submit-row" style="justify-content:space-between;align-items:center">
                         <button type="submit">Spara ändringar</button>
-                        <button type="button" class="btn-danger-text delete-template-btn"
-                                data-id="<?= $t['id'] ?>"
-                                data-namn="<?= Security::e($t['namn']) ?>">
-                            Ta bort mall
-                        </button>
+                        <?php if (!$isSystem): ?>
+                            <button type="button" class="btn-danger-text delete-template-btn"
+                                    data-id="<?= $t['id'] ?>"
+                                    data-namn="<?= Security::e($t['namn']) ?>">
+                                Ta bort mall
+                            </button>
+                        <?php endif; ?>
                     </div>
                 </form>
             </details>

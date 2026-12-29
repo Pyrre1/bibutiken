@@ -16,6 +16,7 @@ class AdminOrderController
         require_once __DIR__ . '/../../Models/Settings.php';
         require_once __DIR__ . '/../../Models/Customer.php';
         require_once __DIR__ . '/../../Models/MailBatch.php';
+        require_once __DIR__ . '/../../Models/MailTemplate.php';
         require_once __DIR__ . '/../../Core/MailService.php';
         require_once __DIR__ . '/../../Core/BulkMailSender.php';
         require_once __DIR__ . '/../../Core/RequestInput.php';
@@ -209,13 +210,9 @@ class AdminOrderController
             $detailOrder = PreOrder::getOrderWithItems(RequestInput::int($_GET, 'order'));
         }
 
-        // Fetch mail templates for compose modals
-        $pdo            = Database::getConnection();
-        $tmplStmt       = $pdo->query("SELECT namn, amne, brodtext FROM mail_templates WHERE roll = 'vinterfoder'");
-        $mailTemplates  = [];
-        foreach ($tmplStmt->fetchAll() as $t) {
-            $mailTemplates[$t['namn']] = $t;
-        }
+        // Compose modals start from the system templates
+        $arrivalTemplate  = MailTemplate::findBySystemKey(MailTemplate::KEY_ARRIVAL);
+        $reminderTemplate = MailTemplate::findBySystemKey(MailTemplate::KEY_REMINDER);
 
         $pageTitle    = 'Beställningar';
         $activePage   = 'orders';
