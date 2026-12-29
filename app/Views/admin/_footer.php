@@ -1,8 +1,8 @@
 </main>
-<script src="/assets/js/admin-common.js"></script>
+<script src="<?= Security::e(Asset::url('/assets/js/admin-common.js')) ?>"></script>
 <?php if (isset($extraScripts)): ?>
     <?php foreach ($extraScripts as $src): ?>
-        <script src="<?= Security::e($src) ?>"></script>
+        <script src="<?= Security::e(Asset::url($src)) ?>"></script>
     <?php endforeach; ?>
 <?php endif; ?>
 </body>

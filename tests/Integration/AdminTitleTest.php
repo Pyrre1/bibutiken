@@ -34,4 +34,16 @@ final class AdminTitleTest extends TestCase
 
         self::assertStringContainsString('<title>Översikt - Bibutiken Admin</title>', $page);
     }
+
+    /** 152: a stale cached script ran against new PHP after an update. */
+    public function testAdminPageVersionsItsAssets(): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        ob_start();
+        DashboardController::index();
+        $page = (string) ob_get_clean();
+
+        self::assertMatchesRegularExpression('#src="/assets/js/admin-common\.js\?v=\d+"#', $page);
+        self::assertMatchesRegularExpression('#href="/assets/css/admin-dashboard\.css\?v=\d+"#', $page);
+    }
 }

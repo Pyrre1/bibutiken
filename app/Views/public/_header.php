@@ -1,3 +1,4 @@
+<?php require_once __DIR__ . '/../../Core/Asset.php'; // views render without init.php in tests ?>
 <?php
 /**
  * Expects $activePage to be set before including.
@@ -16,13 +17,13 @@ $inUpplev    = in_array($active, $upplevPages);
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= Security::e(isset($pageTitle) ? $pageTitle . ' - Bibutiken' : 'Bibutiken') ?></title>
-    <link rel="stylesheet" href="/assets/css/fonts.css">
-    <link rel="stylesheet" href="/assets/css/tokens.css">
-    <link rel="stylesheet" href="/assets/css/shared.css">
-    <link rel="stylesheet" href="/assets/css/public.css">
+    <link rel="stylesheet" href="<?= Security::e(Asset::url('/assets/css/fonts.css')) ?>">
+    <link rel="stylesheet" href="<?= Security::e(Asset::url('/assets/css/tokens.css')) ?>">
+    <link rel="stylesheet" href="<?= Security::e(Asset::url('/assets/css/shared.css')) ?>">
+    <link rel="stylesheet" href="<?= Security::e(Asset::url('/assets/css/public.css')) ?>">
     <?php if (isset($extraStyles)): ?>
         <?php foreach ($extraStyles as $href): ?>
-            <link rel="stylesheet" href="<?= Security::e($href) ?>">
+            <link rel="stylesheet" href="<?= Security::e(Asset::url($href)) ?>">
         <?php endforeach; ?>
     <?php endif; ?>
     <link rel="icon" type="image/png" href="/assets/images/favicon.png">
@@ -127,4 +128,4 @@ $inUpplev    = in_array($active, $upplevPages);
 <?php endif; ?>
 <?php require __DIR__ . '/_banners.php'; ?>
 
-<script src="/assets/js/nav.js"></script>
+<script src="<?= Security::e(Asset::url('/assets/js/nav.js')) ?>"></script>

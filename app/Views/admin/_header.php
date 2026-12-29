@@ -1,3 +1,4 @@
+<?php require_once __DIR__ . '/../../Core/Asset.php'; // views render without init.php in tests ?>
 <?php /** Expects $pageTitle (page name only; the suffix is appended here) to be set before including. */ ?>
 <!DOCTYPE html>
 <html lang="sv">
@@ -5,12 +6,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= Security::e($pageTitle) ?> - Bibutiken Admin</title>
-    <link rel="stylesheet" href="/assets/css/tokens.css">
-    <link rel="stylesheet" href="/assets/css/shared.css">
-    <link rel="stylesheet" href="/assets/css/admin.css">
+    <link rel="stylesheet" href="<?= Security::e(Asset::url('/assets/css/tokens.css')) ?>">
+    <link rel="stylesheet" href="<?= Security::e(Asset::url('/assets/css/shared.css')) ?>">
+    <link rel="stylesheet" href="<?= Security::e(Asset::url('/assets/css/admin.css')) ?>">
     <?php if (isset($extraStyles)): ?>
         <?php foreach ($extraStyles as $href): ?>
-            <link rel="stylesheet" href="<?= Security::e($href) ?>">
+            <link rel="stylesheet" href="<?= Security::e(Asset::url($href)) ?>">
         <?php endforeach; ?>
     <?php endif; ?>
 </head>

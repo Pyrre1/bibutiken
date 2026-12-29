@@ -1,12 +1,13 @@
+<?php require_once __DIR__ . '/../../Core/Asset.php'; // views render without init.php in tests ?>
 <!DOCTYPE html>
 <html lang="sv">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Logga in - Bibutiken Admin</title>
-    <link rel="stylesheet" href="/assets/css/tokens.css">
-    <link rel="stylesheet" href="/assets/css/shared.css">
-    <link rel="stylesheet" href="/assets/css/admin.css">
+    <link rel="stylesheet" href="<?= Security::e(Asset::url('/assets/css/tokens.css')) ?>">
+    <link rel="stylesheet" href="<?= Security::e(Asset::url('/assets/css/shared.css')) ?>">
+    <link rel="stylesheet" href="<?= Security::e(Asset::url('/assets/css/admin.css')) ?>">
 </head>
 <body class="admin">
 
