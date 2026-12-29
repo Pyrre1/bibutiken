@@ -122,7 +122,7 @@ class PreOrderController
                     $error = implode(' ', array_unique($validationErrors));
                 } else {
                     // Recorded only for a valid order, so fixing a typo does not use up the hourly limit.
-                    PreOrder::recordAttempt(PreOrder::hashIp());
+                    PreOrder::recordAttempt(self::clientIpHash());
                     $order = PreOrder::insertOrder(
                         $formValues['customer_name'],
                         $formValues['customer_email'],
@@ -184,7 +184,7 @@ class PreOrderController
         }
 
         // Recorded only after validation, so a typo does not use up the hourly limit.
-        PreOrder::recordAttempt(PreOrder::hashIp());
+        PreOrder::recordAttempt(self::clientIpHash());
 
         $config    = require __DIR__ . '/../../../config/config.php';
         $secretKey = $config['mail']['secret_key'];
@@ -211,13 +211,20 @@ class PreOrderController
         (new MailService())->send($email, $name, $mail['subject'], $mail['html'], $mail['plain'], ['namn' => $name]);
     }
 
+    /** Public for tests that look up this request's rate-limit rows. */
+    public static function clientIpHash(): string
+    {
+        $config = require __DIR__ . '/../../../config/config.php';
+        return PreOrder::hashIp($_SERVER['REMOTE_ADDR'] ?? '', $config['mail']['secret_key']);
+    }
+
     /**
      * Returns why a public POST looks like spam (a preorder_rejected_log reason), or null.
      * Logs every rejection. Cheap checks that need no shared state come before the IP limit.
      */
     private static function spamRejectionReason(string $attemptedEmail): ?string
     {
-        $hashedIp = PreOrder::hashIp();
+        $hashedIp = self::clientIpHash();
         $reason   = match (true) {
             !Security::validateCsrf($_POST['csrf_token'] ?? null) => 'csrf',
             !empty($_POST['website'])                             => 'honeypot',

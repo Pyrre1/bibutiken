@@ -61,7 +61,7 @@ final class PreOrderFormSpamTest extends TestCase
 
     public function testRateLimitAllowsUpToLimitPerIp(): void
     {
-        $hashedIp = PreOrder::hashIp();
+        $hashedIp = PreOrderController::clientIpHash();
         for ($i = 1; $i < PreOrder::SUBMITS_PER_IP_PER_HOUR; $i++) {
             PreOrder::recordAttempt($hashedIp);
         }

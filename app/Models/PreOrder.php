@@ -641,10 +641,16 @@ class PreOrder
 
     // ── Spam protection ────────────────────────────────────────
 
-    public static function hashIp(): string
+    private const IP_HASH_ALGORITHM = 'sha256';
+    private const IP_HASH_PURPOSE = 'ip';
+
+    /**
+     * Keyed hash (HMAC): the IPv4 space can be hashed in minutes, so a salt kept in the
+     * repo would make the stored value reversible (35). Purpose prefix: same key as the mail links.
+     */
+    public static function hashIp(string $ip, string $secretKey): string
     {
-        $ip = $_SERVER['REMOTE_ADDR'] ?? '';
-        return hash('sha256', $ip . 'bibutiken-salt-2025');
+        return hash_hmac(self::IP_HASH_ALGORITHM, self::IP_HASH_PURPOSE . ':' . $ip, $secretKey);
     }
 
     public static function checkRateLimit(string $hashedIp): bool

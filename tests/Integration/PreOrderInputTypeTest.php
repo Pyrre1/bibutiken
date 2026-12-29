@@ -180,7 +180,7 @@ final class PreOrderInputTypeTest extends TestCase
     private function countAttempts(): int
     {
         $stmt = Database::getConnection()->prepare('SELECT COUNT(*) FROM preorder_rate_limit WHERE hashed_ip = ?');
-        $stmt->execute([PreOrder::hashIp()]);
+        $stmt->execute([PreOrderController::clientIpHash()]);
         return (int) $stmt->fetchColumn();
     }
 
