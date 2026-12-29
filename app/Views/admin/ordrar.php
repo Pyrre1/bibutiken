@@ -228,9 +228,9 @@
             </p>
             <form method="post" style="display:inline">
                 <input type="hidden" name="csrf_token" value="<?= Security::e(Security::csrfToken()) ?>">
-                <input type="hidden" name="action" value="continue_mail_batch">
+                <input type="hidden" name="action" value="continue_mail_batch" class="js-continue-mail-batch">
                 <input type="hidden" name="batch_id" value="<?= Security::e((string) $openBatch['id']) ?>">
-                <button type="submit" class="btn-primary">Skicka nästa <?= BulkMailSender::BATCH_SIZE ?></button>
+                <button type="submit" class="btn-primary">Fortsätt utskick</button>
             </form>
             <form method="post" style="display:inline">
                 <input type="hidden" name="csrf_token" value="<?= Security::e(Security::csrfToken()) ?>">
@@ -238,6 +238,7 @@
                 <input type="hidden" name="batch_id" value="<?= Security::e((string) $openBatch['id']) ?>">
                 <button type="submit" class="btn-secondary">Avbryt resten</button>
             </form>
+            <p class="mail-send-status" aria-live="polite" hidden></p>
         </div>
     <?php endforeach; ?>
 
@@ -270,6 +271,7 @@
                 </button>
                 <button type="button" id="btn-info-send" style="display:none">Skicka nu</button>
             </div>
+            <p class="mail-send-status" id="info-send-status" aria-live="polite" hidden></p>
 
             <div id="info-preview-box" class="modal-preview-box"></div>
 
@@ -321,6 +323,7 @@
                 </button>
                 <button type="button" id="btn-reminder-send" style="display:none">Skicka nu</button>
             </div>
+            <p class="mail-send-status" id="reminder-send-status" aria-live="polite" hidden></p>
 
             <div id="reminder-preview-box" class="modal-preview-box"></div>
 

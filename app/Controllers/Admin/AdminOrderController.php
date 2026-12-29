@@ -4,6 +4,9 @@ class AdminOrderController
 {
     // One part is BulkMailSender::BATCH_SIZE mails; generous even at the SMTP timeout for a few of them
     private const BULK_SEND_TIME_LIMIT_SECONDS = 300;
+    private const HTTP_FORBIDDEN = 403;
+    private const HTTP_CONFLICT = 409;
+    private const HTTP_UNPROCESSABLE = 422;
 
     public static function index(): void
     {
@@ -25,6 +28,11 @@ class AdminOrderController
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!Security::validateCsrf($_POST['csrf_token'] ?? null)) {
                 $error = 'Ogiltig begäran, försök igen.';
+                if (self::wantsJson()) {
+                    // A fetch must see the failure, not a 200 page with an error in it (65)
+                    self::respondJson(self::HTTP_FORBIDDEN, ['ok' => false, 'error' => 'Ogiltig begäran. Ladda om sidan och försök igen.']);
+                    return;
+                }
             } else {
                 $orderId = RequestInput::int($_POST, 'order_id');
                 $itemId  = RequestInput::int($_POST, 'item_id');
@@ -32,6 +40,10 @@ class AdminOrderController
                 if ($action === 'set_delivered') {
                     PreOrder::setDelivered($orderId, RequestInput::string($_POST, 'delivered') === '1');
                     $message = 'Leveransstatus uppdaterad.';
+                    if (self::wantsJson()) {
+                        self::respondJson(200, ['ok' => true]);
+                        return;
+                    }
 
                 } elseif ($action === 'set_manual_status') {
                     PreOrder::setManualWorkStatus($itemId, RequestInput::string($_POST, 'status'));
@@ -81,7 +93,6 @@ class AdminOrderController
                     } else {
                         $recipients = PreOrder::getInfoMailRecipients($excludeSent);
                     }
-                    header('Content-Type: application/json');
                     $preview = null;
                     if (!empty($recipients)) {
                         $first   = $recipients[0];
@@ -91,8 +102,8 @@ class AdminOrderController
                             'ordernr' => $first['order_number'] ?? '',
                         ];
                     }
-                    echo json_encode(['count' => count($recipients), 'preview' => $preview]);
-                    exit;
+                    self::respondJson(200, ['ok' => true, 'count' => count($recipients), 'preview' => $preview]);
+                    return;
 
                 } elseif ($action === 'send_info_mail') {
                     $excludeSent = isset($_POST['exclude_sent']);
@@ -105,6 +116,8 @@ class AdminOrderController
                         $recipients = PreOrder::getInfoMailRecipients($excludeSent);
                         $error = self::startMailBatch(MailBatch::TYPE_ARRIVAL, $subject, $body, $recipients);
                     }
+                    // null: startMailBatch created the batch and answered
+                    if ($error === null || self::answeredMailError($error)) return;
 
                 } elseif ($action === 'send_reminder_mail') {
                     $minDays    = RequestInput::int($_POST, 'min_days', PreOrder::DEFAULT_DAYS_BETWEEN_MAILS);
@@ -119,9 +132,19 @@ class AdminOrderController
                         $recipients = PreOrder::getReminderMailRecipients($minDays);
                         $error = self::startMailBatch(MailBatch::TYPE_REMINDER, $subject, $body, $recipients);
                     }
+                    // null: startMailBatch created the batch and answered
+                    if ($error === null || self::answeredMailError($error)) return;
 
                 } elseif ($action === 'continue_mail_batch') {
-                    self::sendBatchPartAndRedirect(RequestInput::int($_POST, 'batch_id'));
+                    $batchId = RequestInput::int($_POST, 'batch_id');
+                    $batch   = MailBatch::find($batchId);
+                    if ($batch === null || $batch['open_type'] === null) {
+                        $error = 'Utskicket är redan klart eller avbrutet.';
+                        if (self::answeredMailError($error, self::HTTP_CONFLICT)) return;
+                    } else {
+                        self::answerBatchPart($batchId);
+                        return;
+                    }
 
                 } elseif ($action === 'cancel_mail_batch') {
                     MailBatch::cancel(RequestInput::int($_POST, 'batch_id'));
@@ -193,39 +216,88 @@ class AdminOrderController
     }
     
     /**
-     * Creates the batch and sends its first part (redirects), or returns the error to show.
+     * Creates the batch and answers with its first part, or returns the error to show.
      * @param list<array> $recipients
      */
-    private static function startMailBatch(string $type, string $subject, string $body, array $recipients): string
+    private static function startMailBatch(string $type, string $subject, string $body, array $recipients): ?string
     {
         if (empty($recipients)) {
             return 'Inga mottagare matchade filtren.';
         }
         $batchId = MailBatch::create($type, $subject, $body, array_map('intval', array_column($recipients, 'order_id')));
         if ($batchId === null) {
-            return 'Ett utskick av samma sort pågår redan. Skicka resten eller avbryt det först.';
+            return 'Ett utskick av samma sort pågår redan. Fortsätt eller avbryt det först.';
         }
-        self::sendBatchPartAndRedirect($batchId);
+        self::answerBatchPart($batchId);
+        return null;
     }
 
-    private static function sendBatchPartAndRedirect(int $batchId): never
+    /** A fetch gets the error as JSON (true: response sent); a plain form shows it on the page. */
+    private static function answeredMailError(string $error, int $status = self::HTTP_UNPROCESSABLE): bool
+    {
+        if (!self::wantsJson()) {
+            return false;
+        }
+        self::respondJson($status, ['ok' => false, 'error' => $error]);
+        return true;
+    }
+
+    /** Sends one part. The page JS starts the next part itself; without JS the banner offers "Fortsätt". */
+    private static function answerBatchPart(int $batchId): void
+    {
+        $progress = self::sendBatchPart($batchId);
+        if (self::wantsJson()) {
+            self::respondJson(200, ['ok' => true] + $progress);
+            return;
+        }
+        self::redirectWithMessage(self::progressMessage($progress));
+    }
+
+    /** @return array{batch_id: int, sent: int, failed: int, skipped: int, failed_orders: list<string>, done: int, total: int, remaining: int, finished: bool, pause_ms: int} */
+    private static function sendBatchPart(int $batchId): array
     {
         // A closed tab or a second click must not kill the part mid-send
         ignore_user_abort(true);
-        // Hosts may forbid raising it (returns false); the batch then resumes on the next click
+        // Hosts may forbid raising it (returns false); the batch then resumes on the next part
         set_time_limit(self::BULK_SEND_TIME_LIMIT_SECONDS);
 
         $result = (new BulkMailSender(new MailService()))->sendNext($batchId);
         $batch  = MailBatch::find($batchId);
-        $remaining = $batch === null ? 0 : (int) $batch['unclaimed_count'];
+        return $result + [
+            'batch_id'  => $batchId,
+            'done'      => (int) $batch['sent_count'] + (int) $batch['skipped_count'],
+            'total'     => (int) $batch['total_count'],
+            'remaining' => (int) $batch['unclaimed_count'],
+            'finished'  => $batch['open_type'] === null,
+            'pause_ms'  => BulkMailSender::PART_PAUSE_MS,
+        ];
+    }
 
-        $message = "Skickat till {$result['sent']} kunder.";
-        if ($result['failed'] > 0)  $message .= " {$result['failed']} misslyckades (försöks igen nästa gång).";
-        if ($result['skipped'] > 0) $message .= " {$result['skipped']} hoppades över (redan hämtade).";
-        if ($remaining > 0 && $batch['open_type'] !== null) {
-            $message .= " {$remaining} kvar: klicka \"Skicka nästa\".";
+    private static function progressMessage(array $progress): string
+    {
+        $message = "Skickat till {$progress['sent']} kunder.";
+        if ($progress['failed'] > 0) {
+            $message .= ' Gick inte att skicka: ' . implode(', ', $progress['failed_orders']) . '.';
         }
-        self::redirectWithMessage($message);
+        if ($progress['skipped'] > 0) {
+            $message .= " {$progress['skipped']} hoppades över (redan hämtade).";
+        }
+        if (!$progress['finished']) {
+            $message .= " {$progress['remaining']} kvar: klicka \"Fortsätt utskick\".";
+        }
+        return $message;
+    }
+
+    private static function wantsJson(): bool
+    {
+        return str_contains($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json');
+    }
+
+    private static function respondJson(int $status, array $body): void
+    {
+        http_response_code($status);
+        header('Content-Type: application/json');
+        echo json_encode($body, JSON_THROW_ON_ERROR);
     }
 
     /** Post/Redirect/Get: F5 after a send reloads the page instead of posting again. */

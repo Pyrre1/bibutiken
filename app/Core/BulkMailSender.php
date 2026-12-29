@@ -9,6 +9,8 @@ require_once __DIR__ . '/ErrorSummary.php';
 final class BulkMailSender
 {
     public const BATCH_SIZE = 50;
+    // Wait between parts, for a host send cap (BEFORE_LIVE.md). The page JS honours it.
+    public const PART_PAUSE_MS = 0;
     // Footer and log role: order mail is about the season's winter feed order
     private const MAIL_ROLE = 'vinterfoder';
 
@@ -16,10 +18,10 @@ final class BulkMailSender
     {
     }
 
-    /** @return array{sent: int, failed: int, skipped: int} */
+    /** @return array{sent: int, failed: int, skipped: int, failed_orders: list<string>} failed_orders: order numbers */
     public function sendNext(int $batchId, int $limit = self::BATCH_SIZE): array
     {
-        $result = ['sent' => 0, 'failed' => 0, 'skipped' => 0];
+        $result = ['sent' => 0, 'failed' => 0, 'skipped' => 0, 'failed_orders' => []];
         $batch  = MailBatch::find($batchId);
         if ($batch === null || $batch['open_type'] === null) {
             return $result;
@@ -43,6 +45,7 @@ final class BulkMailSender
             } else {
                 MailBatch::release($batchId, $orderId);
                 $result['failed']++;
+                $result['failed_orders'][] = $recipients[$orderId]['order_number'];
             }
         }
 

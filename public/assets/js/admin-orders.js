@@ -1,7 +1,43 @@
 'use strict';
 
-// ── Status buttons: deliver / un-deliver ─────────────────────
 document.addEventListener('DOMContentLoaded', function () {
+  // ── JSON requests to /admin/ordrar ────────────────────────
+
+  const LOGGED_OUT_MESSAGE = 'Du verkar vara utloggad. Ladda om sidan och logga in igen.';
+  const NETWORK_ERROR_MESSAGE = 'Nätverksfel, försök igen.';
+
+  /** Error with a text for the owner; anything else (network) becomes NETWORK_ERROR_MESSAGE. */
+  function userError(message) {
+    const error = new Error(message);
+    error.userMessage = message;
+    return error;
+  }
+
+  function messageOf(error) {
+    return error.userMessage ?? NETWORK_ERROR_MESSAGE;
+  }
+
+  /**
+   * Resolves with the JSON body when the server says ok.
+   * An expired session redirects to the login page (HTML, 200): treat any non-JSON answer as logged out (65).
+   */
+  function postJson(params) {
+    return fetch('/admin/ordrar', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'application/json' },
+      body: new URLSearchParams(params)
+    }).then(function (res) {
+      const isJson = (res.headers.get('Content-Type') ?? '').includes('application/json');
+      if (res.redirected || !isJson) throw userError(LOGGED_OUT_MESSAGE);
+      return res.json().then(function (data) {
+        if (!data.ok) throw userError(data.error ?? 'Något gick fel, försök igen.');
+        return data;
+      });
+    });
+  }
+
+  // ── Status buttons: deliver / un-deliver ─────────────────────
+
   function bindStatusBtn(btn) {
     if (btn.classList.contains('status-deliver-btn')) {
       btn.addEventListener('click', function (event) {
@@ -22,16 +58,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
   function submitStatusChange(btn, orderId, csrf, delivered) {
     const cell = btn.closest('td');
-    fetch('/admin/ordrar', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: 'csrf_token=' + encodeURIComponent(csrf) +
-        '&action=set_delivered' +
-        '&order_id=' + encodeURIComponent(orderId) +
-        '&delivered=' + encodeURIComponent(delivered)
-    })
-      .then(function (res) {
-        if (!res.ok) throw new Error('Nätverksfel');
+    postJson({ csrf_token: csrf, action: 'set_delivered', order_id: orderId, delivered: delivered })
+      .then(function () {
         const reloadBtn = document.getElementById('stats-reload-btn');
         if (reloadBtn) reloadBtn.style.display = '';
         if (delivered === '1') {
@@ -44,7 +72,7 @@ document.addEventListener('DOMContentLoaded', function () {
           bindStatusBtn(cell.querySelector('.status-deliver-btn'));
         }
       })
-      .catch(() => alert('Något gick fel, försök igen.'));
+      .catch(function (error) { alert(messageOf(error)); });
   }
 
   // ── Paginate (list view) ───────────────────────────
@@ -109,30 +137,109 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   });
 
+  // ── Mail batch: part after part until done ─────────────────
+
+  const SENDING_LABEL = 'Skickar…';
+  const CLOSE_LABEL = 'Stäng';
+
+  function wait(ms) {
+    return new Promise(function (resolve) { setTimeout(resolve, ms); });
+  }
+
+  /**
+   * Posts the first part, then continues the batch until it is finished.
+   * Stops on an error or a part without progress (every row left keeps failing): the batch stays
+   * open on the page, to continue or cancel. Resolves with the text to show; never rejects.
+   */
+  function runMailBatch(firstParams, statusEl) {
+    let sent = 0;
+    let skipped = 0;
+    let last = null;
+    const failedOrders = new Set();
+
+    function showProgress(progress) {
+      statusEl.textContent = SENDING_LABEL + ' ' + progress.done + ' av ' + progress.total;
+    }
+
+    function stoppedText(reason) {
+      const done = last ? ' efter ' + last.done + ' av ' + last.total : '';
+      let text = 'Avbrutet' + done + '. ' + reason;
+      if (failedOrders.size > 0) text += ' Gick inte att skicka: ' + Array.from(failedOrders).join(', ') + '.';
+      if (last) text += ' Utskicket finns kvar på sidan: fortsätt eller avbryt resten.';
+      return text;
+    }
+
+    function step(params) {
+      return postJson(params).then(function (progress) {
+        last = progress;
+        sent += progress.sent;
+        skipped += progress.skipped;
+        progress.failed_orders.forEach(function (number) { failedOrders.add(number); });
+        showProgress(progress);
+        if (progress.finished) {
+          let text = 'Skickat till ' + sent + ' kunder.';
+          if (skipped > 0) text += ' ' + skipped + ' hoppades över (redan hämtade).';
+          return text;
+        }
+        if (progress.sent + progress.skipped === 0) {
+          return stoppedText('Inga fler mejl gick att skicka.');
+        }
+        return wait(progress.pause_ms).then(function () {
+          return step({ csrf_token: params.csrf_token, action: 'continue_mail_batch', batch_id: progress.batch_id });
+        });
+      });
+    }
+
+    statusEl.hidden = false;
+    statusEl.textContent = SENDING_LABEL;
+    return step(firstParams).catch(function (error) { return stoppedText(messageOf(error)); });
+  }
+
+  /** Disables the buttons while sending (66): a second click would only get "pågår redan" back. */
+  function disableAll(buttons) {
+    buttons.forEach(function (btn) { if (btn) btn.disabled = true; });
+  }
+
+  /** After a send, the page's counts and banner are stale: closing reloads it (GET). */
+  function offerReload(btn) {
+    btn.textContent = CLOSE_LABEL;
+    btn.disabled = false;
+    btn.addEventListener('click', function () { window.location.href = '/admin/ordrar'; }, { once: true });
+  }
+
+  // Open batch banner (interrupted send): "Fortsätt utskick" continues with the same loop
+  document.querySelectorAll('.admin-mail-batch').forEach(function (banner) {
+    const continueForm = banner.querySelector('.js-continue-mail-batch')?.form;
+    const statusEl = banner.querySelector('.mail-send-status');
+    if (!continueForm || !statusEl) return;
+    continueForm.addEventListener('submit', function (event) {
+      event.preventDefault();
+      const buttons = Array.from(banner.querySelectorAll('button'));
+      disableAll(buttons);
+      runMailBatch(Object.fromEntries(new FormData(continueForm)), statusEl).then(function (text) {
+        statusEl.textContent = text;
+        offerReload(buttons[0]);
+      });
+    });
+  });
+
   // ── Mail modals ───────────────────────────────────────────
 
   const csrfToken = document.querySelector('input[name="csrf_token"]')?.value ?? '';
 
-  function fetchRecipientCount(mailType, callback) {
+  /** Resolves with {count, preview}; rejects with a user error (e.g. logged out). */
+  function fetchRecipientCount(mailType) {
     const excludeSent = mailType === 'info'
       ? (document.getElementById('info-exclude-sent')?.checked ? '1' : '0')
       : '1';
     const minDays = document.getElementById('reminder-min-days')?.value ?? '7';
-
-    const body = 'csrf_token=' + encodeURIComponent(csrfToken) +
-      '&action=get_recipient_count' +
-      '&mail_type=' + mailType +
-      '&exclude_sent=' + excludeSent +
-      '&min_days=' + encodeURIComponent(minDays);
-
-    fetch('/admin/ordrar', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: body
-    })
-      .then(r => r.json())
-      .then(data => callback(data))
-      .catch(() => callback({ count: '?', preview: null }));
+    return postJson({
+      csrf_token: csrfToken,
+      action: 'get_recipient_count',
+      mail_type: mailType,
+      exclude_sent: excludeSent,
+      min_days: minDays
+    });
   }
 
   function setupModal(modalId, openBtnId, cancelBtnId, sendBtnId, countSpanId, previewBtnId, previewBoxId, mailType) {
@@ -143,14 +250,16 @@ document.addEventListener('DOMContentLoaded', function () {
     const countSpan = document.getElementById(countSpanId);
     const previewBtn = document.getElementById(previewBtnId);
     const previewBox = document.getElementById(previewBoxId);
+    const statusEl = document.getElementById(mailType === 'info' ? 'info-send-status' : 'reminder-send-status');
+    let sending = false;
 
     if (!modal || !openBtn) return;
 
     function refreshCount() {
       countSpan.textContent = '…';
-      fetchRecipientCount(mailType, function (data) {
-        countSpan.textContent = data.count;
-      });
+      fetchRecipientCount(mailType)
+        .then(function (data) { countSpan.textContent = data.count; })
+        .catch(function (error) { countSpan.textContent = '–'; alert(messageOf(error)); });
     }
 
     openBtn.addEventListener('click', function () {
@@ -160,7 +269,10 @@ document.addEventListener('DOMContentLoaded', function () {
       modal.showModal();
     });
 
-    cancelBtn?.addEventListener('click', () => modal.close());
+    cancelBtn?.addEventListener('click', function () { if (!sending) modal.close(); });
+
+    // A running send must not be hidden: Esc and backdrop clicks do nothing until it is done
+    modal.addEventListener('cancel', function (e) { if (sending) e.preventDefault(); });
 
     // Close on backdrop click — but not on drag-release outside textarea
     let mousedownTarget = null;
@@ -168,7 +280,7 @@ document.addEventListener('DOMContentLoaded', function () {
       mousedownTarget = e.target;
     });
     modal.addEventListener('click', function (e) {
-      if (e.target === modal && mousedownTarget === modal) modal.close();
+      if (e.target === modal && mousedownTarget === modal && !sending) modal.close();
     });
 
     // Live count update on filter change
@@ -198,37 +310,30 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Preview
     previewBtn?.addEventListener('click', function () {
-      fetchRecipientCount(mailType, function (data) {
+      fetchRecipientCount(mailType).then(function (data) {
         if (!data.preview) {
           previewBox.textContent = 'Inga mottagare att förhandsgranska.';
         } else {
           const subjectEl = document.getElementById(mailType === 'info' ? 'info-subject' : 'reminder-subject');
           const bodyEl = document.getElementById(mailType === 'info' ? 'info-body' : 'reminder-body');
-          let subject = subjectEl?.value ?? '';
-          let body = bodyEl?.value ?? '';
-
-          // Substitute placeholders
-          [subject, body].forEach((_, i) => {
-            const s = [subject, body][i]
+          const substitute = function (text) {
+            return text
               .replaceAll('{namn}', data.preview.namn)
               .replaceAll('{varor}', data.preview.vara)
               .replaceAll('{ordernr}', data.preview.ordernr ?? '');
-            if (i === 0) subject = s; else body = s;
-          });
-
-          previewBox.textContent = 'Ämne: ' + subject + '\n\n' + body;
+          };
+          previewBox.textContent = 'Ämne: ' + substitute(subjectEl?.value ?? '') + '\n\n' + substitute(bodyEl?.value ?? '');
         }
         previewBox.style.display = 'block';
         sendBtn.style.display = '';
-      });
+      }).catch(function (error) { alert(messageOf(error)); });
     });
 
     // Send confirmation
     sendBtn?.addEventListener('click', function (e) {
       e.preventDefault();
-      // form.submit() below skips HTML validation, so run it here
       if (!sendBtn.form.reportValidity()) return;
-      fetchRecipientCount(mailType, function (data) {
+      fetchRecipientCount(mailType).then(function (data) {
         const count = data.count;
         if (count === 0) {
           alert('Inga mottagare matchade filtren.');
@@ -242,9 +347,14 @@ document.addEventListener('DOMContentLoaded', function () {
         showConfirmPopup(fakeEvent,
           'Skicka till ' + count + ' kunder. Vill du fortsätta?',
           function () {
-            const formId = mailType === 'info' ? 'form-info-mail' : 'form-reminder-mail';
-            const form = document.getElementById(formId);
-            form.submit();
+            sending = true;
+            sendBtn.textContent = SENDING_LABEL;
+            disableAll([sendBtn, cancelBtn, previewBtn]);
+            runMailBatch(Object.fromEntries(new FormData(sendBtn.form)), statusEl).then(function (text) {
+              sending = false;
+              statusEl.textContent = text;
+              offerReload(cancelBtn);
+            });
           }
         );
         // Move popup inside dialog so it renders above the modal backdrop
@@ -256,7 +366,7 @@ document.addEventListener('DOMContentLoaded', function () {
           popup.style.top = '50%';
           popup.style.transform = 'translate(-50%, -50%)';
         }
-      });
+      }).catch(function (error) { alert(messageOf(error)); });
     });
   }
 

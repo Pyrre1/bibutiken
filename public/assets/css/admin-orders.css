@@ -203,3 +203,9 @@
 .admin-mail-batch p {
   margin: 0 0 var(--space-3);
 }
+
+/* Progress and result of a running mail send (modal and batch banner) */
+.mail-send-status {
+  font-weight: 600;
+  margin: var(--space-3) 0;
+}
