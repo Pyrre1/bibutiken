@@ -295,9 +295,9 @@ class AdminOrderController
 
     /**
      * This part's result plus the batch totals, or null for an unknown batch.
-     * pause_ms: wait before the next part. interval_ms: pace per mail, for the page's time estimate.
+     * sent/skipped: this part; batch_sent/batch_skipped: the whole batch so far. pause_ms: wait before the next part. interval_ms: pace per mail, for the page's time estimate.
      * @param array{sent: int, failed: int, skipped: int, failed_orders: list<string>, throttled: bool} $partResult
-     * @return array{batch_id: int, sent: int, failed: int, skipped: int, failed_orders: list<string>, throttled: bool, done: int, total: int, remaining: int, finished: bool, cancelled: bool, pause_ms: int, interval_ms: int}|null
+     * @return array{batch_id: int, sent: int, failed: int, skipped: int, failed_orders: list<string>, throttled: bool, done: int, batch_sent: int, batch_skipped: int, total: int, remaining: int, finished: bool, cancelled: bool, pause_ms: int, interval_ms: int}|null
      */
     private static function batchProgress(int $batchId, array $partResult, int $pauseMs = 0): ?array
     {
@@ -306,14 +306,16 @@ class AdminOrderController
             return null;
         }
         return $partResult + [
-            'batch_id'    => $batchId,
-            'done'        => (int) $batch['sent_count'] + (int) $batch['skipped_count'],
-            'total'       => (int) $batch['total_count'],
-            'remaining'   => (int) $batch['unclaimed_count'],
-            'finished'    => $batch['finished_at'] !== null,
-            'cancelled'   => $batch['cancelled_at'] !== null,
-            'pause_ms'    => $pauseMs,
-            'interval_ms' => self::sendIntervalSeconds() * self::MS_PER_SECOND,
+            'batch_id'      => $batchId,
+            'done'          => (int) $batch['sent_count'] + (int) $batch['skipped_count'],
+            'batch_sent'    => (int) $batch['sent_count'],
+            'batch_skipped' => (int) $batch['skipped_count'],
+            'total'         => (int) $batch['total_count'],
+            'remaining'     => (int) $batch['unclaimed_count'],
+            'finished'      => $batch['finished_at'] !== null,
+            'cancelled'     => $batch['cancelled_at'] !== null,
+            'pause_ms'      => $pauseMs,
+            'interval_ms'   => self::sendIntervalSeconds() * self::MS_PER_SECOND,
         ];
     }
 
@@ -323,15 +325,25 @@ class AdminOrderController
             $seconds = (int) ceil($progress['pause_ms'] / self::MS_PER_SECOND);
             return "För tätt inpå förra mejlet. Vänta {$seconds} s och klicka \"Fortsätt utskick\" igen.";
         }
-        $message = "Skickat till {$progress['sent']} kunder.";
+        // Whole batch, not this click: after a resume the part alone would understate it
+        if ($progress['finished']) {
+            return self::batchSentText($progress);
+        }
+        $message = "Skickat {$progress['done']} av {$progress['total']}.";
         if ($progress['failed'] > 0) {
             $message .= ' Gick inte att skicka: ' . implode(', ', $progress['failed_orders']) . '.';
         }
-        if ($progress['skipped'] > 0) {
-            $message .= " {$progress['skipped']} hoppades över (redan hämtade).";
-        }
-        if (!$progress['finished'] && !$progress['cancelled']) {
+        if (!$progress['cancelled']) {
             $message .= " {$progress['remaining']} kvar: klicka \"Fortsätt utskick\".";
+        }
+        return $message;
+    }
+
+    private static function batchSentText(array $progress): string
+    {
+        $message = "Skickat till {$progress['batch_sent']} kunder.";
+        if ($progress['batch_skipped'] > 0) {
+            $message .= " {$progress['batch_skipped']} hoppades över (redan hämtade).";
         }
         return $message;
     }

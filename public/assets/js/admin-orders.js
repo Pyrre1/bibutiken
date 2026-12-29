@@ -197,8 +197,6 @@ document.addEventListener('DOMContentLoaded', function () {
    */
   function runMailBatch(firstParams, mailType) {
     let last = null;
-    let sent = 0;
-    let skipped = 0;
     let cancelRequested = false;
     let cancelling = null; // the cancel request's outcome text, once Ja was clicked
     let held = false;
@@ -244,14 +242,14 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function step(params) {
       return postJson(params).then(function (progress) {
-        sent += progress.sent;
-        skipped += progress.skipped;
         progress.failed_orders.forEach(function (number) { failedOrders.add(number); });
         remember(progress);
         progressCancelBtn.disabled = cancelRequested;
         if (progress.cancelled) return outcome(cancelledText());
         if (progress.finished) {
-          return outcome('Skickat till ' + sent + ' kunder.' + (skipped > 0 ? ' ' + skipped + ' hoppades över (redan hämtade).' : ''), true);
+          // Whole batch: after a resume this tab saw only part of it
+          const skippedText = progress.batch_skipped > 0 ? ' ' + progress.batch_skipped + ' hoppades över (redan hämtade).' : '';
+          return outcome('Skickat till ' + progress.batch_sent + ' kunder.' + skippedText, true);
         }
         const sentAPart = params.action === 'continue_mail_batch';
         // throttled: too soon after the last mail, nothing was tried; not a failure

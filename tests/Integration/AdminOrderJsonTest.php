@@ -117,6 +117,8 @@ final class AdminOrderJsonTest extends TestCase
             $this->pick($first, ['sent', 'remaining', 'finished']));
         self::assertSame(['sent' => 1, 'remaining' => 0, 'finished' => true],
             $this->pick($second, ['sent', 'remaining', 'finished']));
+        // Resumed in another tab, the closing text must still count the whole batch
+        self::assertSame(BulkMailSender::BATCH_SIZE + 1, $second['batch_sent']);
         self::assertNotNull($this->orderColumn($orderIds[0], 'info_sent_at'));
     }
 
