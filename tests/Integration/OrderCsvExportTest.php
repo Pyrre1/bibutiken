@@ -3,6 +3,8 @@
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/../../app/Core/Database.php';
+require_once __DIR__ . '/../../app/Models/Product.php';
+require_once __DIR__ . '/../../app/Models/PreOrder.php';
 require_once __DIR__ . '/../../app/Controllers/Admin/AdminOrderController.php';
 
 /**
@@ -64,6 +66,26 @@ final class OrderCsvExportTest extends TestCase
         $this->exportUnpicked();
 
         self::assertSame($before, $this->exportRowCount());
+    }
+
+    /** 161: a write-off is labelled "Svinn" in the stock timeline, with no price. */
+    public function testWriteOffRowIsLabelledSvinn(): void
+    {
+        $this->createUnpickedOrder();
+        $productId = Product::createProduct('Csv Svinn ' . bin2hex(random_bytes(4)), 10000, false);
+        PreOrder::addLagersaldo($productId, 10, '2026-06-01', 10000);
+        PreOrder::addWriteOff($productId, 2, '2026-06-02', 'Trasig');
+
+        $csv = $this->exportUnpicked();
+
+        $writeOffLines = array_values(array_filter(
+            explode("\n", $csv),
+            fn(string $line): bool => str_starts_with($line, '2026-06-02;')
+        ));
+        self::assertCount(1, $writeOffLines);
+        self::assertStringContainsString(';Svinn;', $writeOffLines[0]);
+        self::assertStringContainsString('2 st (svinn)', $writeOffLines[0]);
+        self::assertStringNotContainsString('kr', $writeOffLines[0]);
     }
 
     private function createUnpickedOrder(): int

@@ -242,7 +242,7 @@
     BUTIKSFÖRSÄLJNING (local sales)
     ═══════════════════════════════════════════════════════ -->
 <div class="saldo-section">
-    <h2>Butiksförsäljning</h2>
+    <h2>Butiksförsäljning och svinn</h2>
     <p class="section-hint">Lägg till en eller flera rader och skicka allt på en gång.</p>
 
     <form method="post" id="local-sales-form">
@@ -282,15 +282,52 @@
         </div>
     </form>
 
+    <h3>Svinn</h3>
+    <p class="section-hint">Ta bort från lager utan försäljning, till exempel trasigt, tappat eller eget bruk.</p>
+    <form method="post" class="saldo-add-form">
+        <input type="hidden" name="csrf_token" value="<?= Security::e(Security::csrfToken()) ?>">
+        <input type="hidden" name="action" value="write_off_create">
+        <div class="saldo-add-row">
+            <div class="saldo-field">
+                <label for="wo-product">Produkt</label>
+                <select id="wo-product" name="wo_product_id" required>
+                    <option value="">- välj -</option>
+                    <?php foreach ($products as $p): ?>
+                        <option value="<?= $p['id'] ?>"><?= Security::e($p['name']) ?><?= $p['active'] ? '' : ' (dold)' ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="saldo-field">
+                <label for="wo-qty">Antal</label>
+                <input type="number" id="wo-qty" name="wo_quantity" min="1" max="<?= Product::QUANTITY_MAX ?>" required style="width:90px">
+            </div>
+            <div class="saldo-field">
+                <label for="wo-date">Datum</label>
+                <input type="date" id="wo-date" name="wo_date" required value="<?= date('Y-m-d') ?>">
+            </div>
+            <div class="saldo-field">
+                <label for="wo-reason">Orsak (valfritt)</label>
+                <input type="text" id="wo-reason" name="wo_reason" maxlength="<?= PreOrder::WRITE_OFF_REASON_MAX_LENGTH ?>">
+            </div>
+            <div class="saldo-field saldo-field--submit">
+                <button type="submit">Spara svinn</button>
+            </div>
+        </div>
+    </form>
+
     <?php if (!empty($localSales)): ?>
     <table class="admin-table saldo-table" style="margin-top:var(--space-5)">
         <thead>
-            <tr><th>Produkt</th><th>Antal</th><th>Datum</th><th></th></tr>
+            <tr><th>Produkt</th><th>Typ</th><th>Antal</th><th>Datum</th><th></th></tr>
         </thead>
         <tbody>
         <?php foreach ($localSales as $ls): ?>
+            <?php $isWriteOff = $ls['kind'] === PreOrder::KIND_WRITE_OFF; ?>
             <tr>
                 <td><?= Security::e($ls['product_name']) ?></td>
+                <td><?= $isWriteOff
+                    ? Security::e($ls['reason'] === null ? 'Svinn' : 'Svinn: ' . $ls['reason'])
+                    : 'Försäljning' ?></td>
                 <td><?= (int)$ls['quantity'] ?></td>
                 <td><?= Security::e($ls['sold_at']) ?></td>
                 <td>
@@ -299,7 +336,7 @@
                         <input type="hidden" name="action" value="local_sale_delete">
                         <input type="hidden" name="ls_id" value="<?= (int)$ls['id'] ?>">
                         <button type="submit" class="btn-icon btn-icon--danger" title="Ta bort"
-                            onclick="return confirm('Ta bort denna butiksförsäljning? Priser räknas om.')">🗑️</button>
+                            onclick="return confirm('<?= $isWriteOff ? 'Ta bort denna svinnrad?' : 'Ta bort denna butiksförsäljning?' ?> Priser räknas om.')">🗑️</button>
                     </form>
                 </td>
             </tr>

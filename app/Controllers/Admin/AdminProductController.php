@@ -89,7 +89,7 @@ class AdminProductController
                     $lsid = RequestInput::int($_POST, 'ls_id');
                     if ($lsid > 0) {
                         PreOrder::deleteLocalSale($lsid);
-                        $message = 'Butiksförsäljning borttagen och priser omräknade.';
+                        $message = 'Raden borttagen och priser omräknade.';
                     }
 
                 } elseif ($action === 'local_sales_create') {
@@ -110,6 +110,20 @@ class AdminProductController
                     } else {
                         PreOrder::addLocalSales($rows);
                         $message = 'Butiksförsäljning sparad och priser omräknade.';
+                    }
+
+                } elseif ($action === 'write_off_create') {
+                    $pid    = self::knownProductId(RequestInput::int($_POST, 'wo_product_id'));
+                    $qty    = RequestInput::wholeNumber($_POST, 'wo_quantity');
+                    $date   = RequestInput::date($_POST, 'wo_date');
+                    $reason = trim(RequestInput::string($_POST, 'wo_reason'));
+                    if ($pid <= 0 || !self::isValidQuantity($qty) || $date === null) {
+                        $error = 'Fyll i produkt, antal och datum för svinn.';
+                    } elseif (mb_strlen($reason) > PreOrder::WRITE_OFF_REASON_MAX_LENGTH) {
+                        $error = 'Orsak får vara högst ' . PreOrder::WRITE_OFF_REASON_MAX_LENGTH . ' tecken.';
+                    } else {
+                        PreOrder::addWriteOff($pid, $qty, $date, $reason === '' ? null : $reason);
+                        $message = 'Svinn sparat och priser omräknade.';
                     }
                 }
             }

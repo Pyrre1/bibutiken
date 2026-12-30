@@ -394,6 +394,7 @@ public static function exportCsv(): void
     public static function writeOrdersCsv($out, string $type): void
     {
         require_once __DIR__ . '/../../Core/OrderMailStatus.php';
+        require_once __DIR__ . '/../../Models/PreOrder.php';
 
         $pdo = Database::getConnection();
 
@@ -460,7 +461,7 @@ public static function exportCsv(): void
             $saldoEvents = $saldoStmt->fetchAll();
 
             $lsStmt = $pdo->query(
-                "SELECT product_id, quantity, sold_at AS event_date, calculated_price_ore
+                "SELECT product_id, quantity, sold_at AS event_date, calculated_price_ore, kind
                 FROM local_sales
                 WHERE product_id IN ($pidList)
                 ORDER BY sold_at ASC, created_at ASC"
@@ -527,9 +528,13 @@ public static function exportCsv(): void
             } elseif ($rowType === 'local_sale') {
                 $date  = $data['event_date'];
                 $pid   = (int)$data['product_id'];
-                $cols  = [$date, 'Butiksförsäljning', '', '', ''];
+                $isWriteOff = $data['kind'] === PreOrder::KIND_WRITE_OFF;
+                $cols  = [$date, $isWriteOff ? 'Svinn' : 'Butiksförsäljning', '', '', ''];
                 foreach (array_keys($trackedProducts) as $tpid) {
-                    if ($tpid === $pid) {
+                    if ($tpid === $pid && $isWriteOff) {
+                        // No price: a write-off has no sale (161).
+                        $cols[] = "{$data['quantity']} st (svinn)";
+                    } elseif ($tpid === $pid) {
                         $kr     = $data['calculated_price_ore'] !== null
                             ? ' à ' . number_format($data['calculated_price_ore'] / 100, 2, ',', '') . 'kr'
                             : '';

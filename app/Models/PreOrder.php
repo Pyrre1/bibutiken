@@ -20,6 +20,12 @@ class PreOrder
     /** Per IP, shared by order and reminder forms. Above 1: mobile networks and households share one IP. */
     public const SUBMITS_PER_IP_PER_HOUR = 5;
 
+    /** local_sales.kind (161): a write-off ("Svinn") leaves stock like a sale, without one. */
+    public const KIND_SALE = 'sale';
+    public const KIND_WRITE_OFF = 'write_off';
+    /** Column size in db/028. */
+    public const WRITE_OFF_REASON_MAX_LENGTH = 200;
+
     /**
      * Builds an order number like "2606-7K4X9": YYMM- + 5 random safe chars.
      * Does not guarantee uniqueness by itself — insertOrder() retries on
@@ -481,17 +487,27 @@ class PreOrder
         }
     }
 
+    /** Shop sales and write-offs (161), newest first. */
     public static function getLocalSales(): array
     {
         $pdo = Database::getConnection();
         $stmt = $pdo->query(
             'SELECT ls.id, ls.product_id, p.name AS product_name,
-                    ls.quantity, ls.sold_at
+                    ls.quantity, ls.sold_at, ls.kind, ls.reason
             FROM local_sales ls
             JOIN products p ON p.id = ls.product_id
-            ORDER BY ls.sold_at DESC, ls.created_at DESC'
+            ORDER BY ls.sold_at DESC, ls.created_at DESC, ls.id DESC'
         );
         return $stmt->fetchAll();
+    }
+
+    /** Units out of stock without a sale (broken, lost, own use). FIFO takes them like a shop sale. */
+    public static function addWriteOff(int $productId, int $quantity, string $date, ?string $reason): void
+    {
+        Database::getConnection()->prepare(
+            'INSERT INTO local_sales (product_id, quantity, sold_at, kind, reason) VALUES (?, ?, ?, ?, ?)'
+        )->execute([$productId, $quantity, $date, self::KIND_WRITE_OFF, $reason]);
+        self::recalcProductPrices($productId);
     }
 
     public static function deleteLocalSale(int $id): void

@@ -20,8 +20,8 @@ final class ProductStockSelectTest extends TestCase
 {
     private const TEST_DATABASE = 'bibdev';
     private const PRICE_ORE = 10000;
-    /** The stock select and the shop-sale select. */
-    private const SELECTS_WITH_PRODUCTS = 2;
+    /** The stock, shop-sale and write-off (161) selects. */
+    private const SELECTS_WITH_PRODUCTS = 3;
 
     protected function setUp(): void
     {
