@@ -152,6 +152,24 @@ Projektet blev även en praktisk övning i att bygga ett system som kan växa ö
 
 ---
 
+# Rutiner för ägaren
+
+## Kund vill inte ha mejl
+
+1. Admin → Kunder → kunden → "E-post och radering (GDPR)" → **Stoppa mejlutskick**. Namn och orderhistorik behålls.
+2. Vill kunden inte heller kunna beställa eller anmäla sig med adressen: Kunder → **Spärrade adresser** → Spärra. Spärren gäller tills du tar bort den.
+
+## Kund begär radering (GDPR)
+
+Svara inom en månad från begäran.
+
+1. Admin → Kunder → kunden → "E-post och radering (GDPR)" → **Radera enligt GDPR** (bekräfta namn och e-post). Namn och e-post tas bort ur kundregistret, mejlloggen och spamloggen. Ordrarna finns kvar utan personuppgifter.
+2. Radera gamla CSV-exporter (Exportera kunder / ordrar) på din dator som innehåller kunden.
+3. Anteckna datum för begäran, datum för åtgärd, kund-id och vad som gjordes (papper eller textfil, inget namn eller e-post). Det visar att begäran hanterades.
+4. Säkerhetskopior hos one.com skrivs över av sig själva; uppgifterna försvinner ur dem när de rullat över.
+
+---
+
 # Status
 
 Projektet är fortfarande under aktiv utveckling.

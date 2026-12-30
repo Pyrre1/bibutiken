@@ -255,33 +255,43 @@
 
         <!-- GDPR / anonymize -->
         <details style="margin-top:var(--space-6)">
-            <summary class="btn-danger-text">GDPR — Radera personuppgifter</summary>
-            <div style="margin-top:var(--space-3); display:flex; flex-direction:column; gap:var(--space-4)">
+            <summary class="btn-danger-text">E-post och radering (GDPR)</summary>
+            <div class="admin-customer-actions">
 
-                <!-- Email only -->
-                <form method="post">
+                <!-- Address replaced, name and order history kept. Not an erase. -->
+                <form method="post" class="admin-customer-action">
                     <input type="hidden" name="csrf_token" value="<?= Security::e(Security::csrfToken()) ?>">
                     <input type="hidden" name="action" value="anonymize_email">
                     <input type="hidden" name="customer_id" value="<?= $customer['id'] ?>">
-                    <p>Tar bort e-postadressen men behåller namnet för orderhistorik.</p>
-                    <button type="submit"
-                        onclick="return confirm('Radera e-postadressen för <?= Security::e(addslashes($customer['name'])) ?>?')">
-                        Radera e-postadress
-                    </button>
+                    <h3>Stoppa mejlutskick</h3>
+                    <p>Kunden får inga fler mejl. Namn och orderhistorik behålls.</p>
+                    <p class="muted">Kunden kan fortfarande beställa eller anmäla sig med samma adress.
+                        Ska det inte gå: spärra adressen under
+                        <a href="/admin/kunder#sparrade">Spärrade adresser</a> på kundlistan.</p>
+                    <div class="form-submit-row">
+                        <button type="submit"
+                            onclick="return confirm('Stoppa mejlutskick till <?= Security::e(addslashes($customer['name'])) ?>?')">
+                            Stoppa mejlutskick
+                        </button>
+                    </div>
                 </form>
 
-                <!-- Full anonymize -->
-                <form method="post">
+                <!-- Full anonymize: the GDPR erase -->
+                <form method="post" class="admin-customer-action">
                     <input type="hidden" name="csrf_token" value="<?= Security::e(Security::csrfToken()) ?>">
                     <input type="hidden" name="action" value="anonymize_full">
                     <input type="hidden" name="customer_id" value="<?= $customer['id'] ?>">
-                    <p>Anonymiserar namn och e-post. Orderhistorik behålls men all personinfo tas bort.</p>
+                    <h3>Radera enligt GDPR</h3>
+                    <p>När kunden begär radering. Namn och e-post tas bort. Ordrarna finns kvar utan personuppgifter.
+                        Går inte att ångra.</p>
+                    <p class="muted">Efteråt: radera gamla CSV-exporter med kunden på din dator och anteckna
+                        datum för begäran och åtgärd. Svara kunden inom en månad.</p>
                     <label>Bekräfta namn: <input type="text" name="confirm_name" required></label>
                     <label>Bekräfta e-post: <input type="email" name="confirm_email" required></label>
                     <div class="form-submit-row">
                         <button type="submit" class="btn-danger"
-                            onclick="return confirm('Anonymisera kunden permanent?')">
-                            Anonymisera helt
+                            onclick="return confirm('Radera kunden enligt GDPR? Det går inte att ångra.')">
+                            Radera enligt GDPR
                         </button>
                     </div>
                 </form>

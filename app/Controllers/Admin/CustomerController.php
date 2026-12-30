@@ -44,7 +44,7 @@ class CustomerController
 
                 } elseif ($action === 'anonymize_email') {
                     Customer::anonymizeEmail($customerId);
-                    $message = 'E-postadressen anonymiserad.';
+                    $message = 'Mejlutskick till kunden stoppat.';
                     $viewId  = $customerId;
 
                 } elseif ($action === 'anonymize_full') {
@@ -59,7 +59,7 @@ class CustomerController
                         $viewId = $customerId;
                     } else {
                         Customer::anonymizeCustomer($customerId);
-                        $message = 'Kunden är helt anonymiserad.';
+                        $message = 'Kunden är raderad enligt GDPR.';
                         $viewId  = $customerId;
                     }
 

@@ -58,7 +58,7 @@ class Customer
     }
 
     /**
-     * "Stoppa all e-post": no more mail, order history and name kept (decision 2026-12-22).
+     * "Stoppa mejlutskick": no more mail, order history and name kept (decision 2026-12-22).
      * Not a GDPR erase: an erase request is anonymizeCustomer().
      */
     public static function anonymizeEmail(int $customerId): void
