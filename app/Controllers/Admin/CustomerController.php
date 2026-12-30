@@ -9,6 +9,7 @@ class CustomerController
     {
         require_once __DIR__ . '/../../Models/Customer.php';
         require_once __DIR__ . '/../../Models/CustomerRetention.php';
+        require_once __DIR__ . '/../../Models/BlockedEmail.php';
         require_once __DIR__ . '/../../Core/RequestInput.php';
 
         Auth::requireLogin();
@@ -17,6 +18,8 @@ class CustomerController
         $error      = null;
         $searchTerm = trim(RequestInput::string($_GET, 'q'));
         $viewId     = RequestInput::int($_GET, 'id') ?: null;
+        // Set by "Kontrollera": the block row for the typed address, or false if it isn't blocked
+        $checkedBlock = null;
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!Security::validateCsrf($_POST['csrf_token'] ?? null)) {
@@ -69,11 +72,37 @@ class CustomerController
                 } elseif ($action === 'prune_inactive') {
                     $prunedCount = CustomerRetention::pruneInactive(CustomerRetention::currentCutoffDate());
                     $message     = $prunedCount . ' kunder gallrade.';
+
+                } elseif ($action === 'block_email') {
+                    [$message, $error] = self::blockEmail(
+                        trim(RequestInput::string($_POST, 'email')),
+                        trim(RequestInput::string($_POST, 'reason'))
+                    );
+
+                } elseif ($action === 'check_blocked') {
+                    $email = trim(RequestInput::string($_POST, 'email'));
+                    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                        $error = 'Ange en giltig e-postadress.';
+                    } else {
+                        $checkedBlock = BlockedEmail::findByEmail($email) ?? false;
+                    }
+
+                } elseif ($action === 'unblock_email') {
+                    $unblocked = BlockedEmail::removeIfAddressMatches(
+                        RequestInput::int($_POST, 'block_id'),
+                        trim(RequestInput::string($_POST, 'email'))
+                    );
+                    if ($unblocked) {
+                        $message = 'Spärren borttagen. Adressen kan få mejl och anmälas igen.';
+                    } else {
+                        $error = 'Adressen stämmer inte med spärren — ingen ändring gjordes.';
+                    }
                 }
             }
         }
 
         $roleFilter    = self::roleFilter();
+        $blockedEmails = BlockedEmail::all();
         $searchResults = [];
 
         if ($searchTerm !== '') {
@@ -96,7 +125,7 @@ class CustomerController
         $pageTitle    = 'Kunder';
         $activePage   = 'customers';
         $extraScripts = ['/assets/js/admin-customers.js'];
-        $extraStyles  = ['/assets/css/admin-customers.css'];
+        $extraStyles  = ['/assets/css/admin-customers.css', '/assets/css/admin-modal.css'];
 
         require __DIR__ . '/../../Views/admin/_header.php';
         require __DIR__ . '/../../Views/admin/kunder.php';
@@ -144,6 +173,21 @@ public static function exportCsv(): void
     }
 
     /** Customers are deleted only by "Gallra gamla kunder", so an unknown id is a tampered request (or a stale tab). */
+    /**
+     * The address is not shown back: the list holds only the reason and date (141).
+     * @return array{0: ?string, 1: ?string} [message, error]
+     */
+    private static function blockEmail(string $email, string $reason): array
+    {
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || $reason === '' || mb_strlen($reason) > BlockedEmail::REASON_MAX_LENGTH) {
+            return [null, 'Ange en giltig e-postadress och en orsak (högst ' . BlockedEmail::REASON_MAX_LENGTH . ' tecken).'];
+        }
+        if (!BlockedEmail::add($email, $reason)) {
+            return ['Adressen var redan spärrad.', null];
+        }
+        return ['Adressen är spärrad. Den får inga mejl och kan inte anmälas eller beställa.', null];
+    }
+
     private static function requireExistingCustomer(int $customerId): void
     {
         if (Customer::getCustomerById($customerId) === null) {

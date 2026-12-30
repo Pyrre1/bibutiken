@@ -32,6 +32,7 @@ class PreOrderController
         require_once __DIR__ . '/../../Core/RequestInput.php';
         require_once __DIR__ . '/../../Core/ReminderConfirmMail.php';
         require_once __DIR__ . '/../../Models/ReminderConfirmation.php';
+        require_once __DIR__ . '/../../Models/BlockedEmail.php';
 
         $pageTitle    = 'Förbeställning';
         $activePage   = 'preorder';
@@ -83,6 +84,7 @@ class PreOrderController
                 $validationErrors = array_values(array_filter([
                     CustomerInput::nameError($formValues['customer_name']),
                     CustomerInput::emailError($formValues['customer_email']),
+                    BlockedEmail::isBlocked($formValues['customer_email']) ? self::blockedOrderMessage() : null,
                 ]));
 
                 $activeProducts = Product::getActiveProductsById();
@@ -186,6 +188,11 @@ class PreOrderController
         // Recorded only after validation, so a typo does not use up the hourly limit.
         PreOrder::recordAttempt(self::clientIpHash());
 
+        // Same answer as a sent link: the form must not tell anyone which addresses are blocked
+        if (BlockedEmail::isBlocked($email)) {
+            return [self::REMINDER_SUCCESS_MESSAGE, null];
+        }
+
         $config    = require __DIR__ . '/../../../config/config.php';
         $secretKey = $config['mail']['secret_key'];
         if (!ReminderConfirmation::claimSendSlot($email, $secretKey)) {
@@ -245,6 +252,12 @@ class PreOrderController
     {
         $shownAt = $_SESSION[self::FORM_SHOWN_AT_SESSION_KEY] ?? null;
         return !is_int($shownAt) || time() - $shownAt < self::MIN_SECONDS_BEFORE_SUBMIT;
+    }
+
+    /** Shown, not silent: a real order must not vanish. Whoever types the address learns it is blocked (user OK 2026-12-29). */
+    private static function blockedOrderMessage(): string
+    {
+        return 'Vi kan inte ta emot beställningar till den här e-postadressen. Kontakta oss på ' . SiteEmails::contact() . '.';
     }
 
     private static function rejectionMessage(string $spamReason): string

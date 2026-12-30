@@ -4,6 +4,7 @@ require_once __DIR__ . '/../../Core/SubscribeToken.php';
 require_once __DIR__ . '/../../Core/ReminderConfirmToken.php';
 require_once __DIR__ . '/../../Core/ReminderConfirmMail.php';
 require_once __DIR__ . '/../../Models/Customer.php';
+require_once __DIR__ . '/../../Models/BlockedEmail.php';
 require_once __DIR__ . '/../../Core/RequestInput.php';
 
 /**
@@ -17,6 +18,7 @@ class SubscribeController
     private const ERROR_HELP = 'Testa igen med länken i mejlet, eller kontakta oss på mejl så lägger vi till dig.';
     private const SUBSCRIBE_PATH = '/prenumerera';
     private const SEASON_ROLE = 'vinterfoder';
+    private const BLOCKED_MESSAGE = 'Den här adressen kan inte läggas till.';
 
     public static function index(): void
     {
@@ -101,6 +103,10 @@ class SubscribeController
         if (!ReminderConfirmToken::isValid($expiresAt, $email, $name, $token, $secretKey, time())) {
             return 'Länken har gått ut. Anmäl dig igen på sidan för vinterfoder.';
         }
+        // Checked after the signature, so only a real link learns of the block
+        if (BlockedEmail::isBlocked($email)) {
+            return self::BLOCKED_MESSAGE;
+        }
 
         return null;
     }
@@ -119,6 +125,11 @@ class SubscribeController
         $config = require __DIR__ . '/../../../config/config.php';
         if (!SubscribeToken::isValid($customerId, $role, $token, $config['mail']['secret_key'])) {
             return 'Ogiltig eller utgången länk.';
+        }
+        // A link mailed before the owner blocked the address
+        $customer = Customer::getCustomerById($customerId);
+        if ($customer !== null && BlockedEmail::isBlocked($customer['email'])) {
+            return self::BLOCKED_MESSAGE;
         }
 
         return null;

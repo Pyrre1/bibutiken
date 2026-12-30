@@ -7,10 +7,12 @@ use PHPMailer\PHPMailer\Exception as MailerException;
 require_once __DIR__ . '/ErrorSummary.php';
 require_once __DIR__ . '/UnsubscribeToken.php';
 require_once __DIR__ . '/AnonymizedEmail.php';
+require_once __DIR__ . '/../Models/BlockedEmail.php';
 
 class MailService
 {
     private const UNSUBSCRIBE_PATH = '/avregistrera';
+    private const BLOCKED_RECIPIENT_LOG = '(spärrad adress)';
     private const ONE_CLICK_UNSUBSCRIBE_PATH = '/avregistrera/direkt';
 
     // PHPMailer's default is 300 s per SMTP command: one hanging mail would eat a whole bulk request
@@ -61,6 +63,12 @@ class MailService
         if (AnonymizedEmail::isAnonymized($toEmail)) {
             $error = 'Anonymiserad adress, inget mejl skickat';
             $this->log($toEmail, $subject, $role, $customerId, $orderId, false, $error);
+            throw new RuntimeException('Mailfel: ' . $error);
+        }
+        // The owner blocked this address on the person's request (141); the log must not name it either
+        if (BlockedEmail::isBlocked($toEmail)) {
+            $error = 'Spärrad adress, inget mejl skickat';
+            $this->log(self::BLOCKED_RECIPIENT_LOG, $subject, $role, $customerId, $orderId, false, $error);
             throw new RuntimeException('Mailfel: ' . $error);
         }
 

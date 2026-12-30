@@ -7,6 +7,7 @@ require_once __DIR__ . '/../../app/Core/MailService.php';
 require_once __DIR__ . '/../../app/Core/BulkMailSender.php';
 require_once __DIR__ . '/../../app/Models/MailBatch.php';
 require_once __DIR__ . '/../../app/Models/PreOrder.php';
+require_once __DIR__ . '/../../app/Models/BlockedEmail.php';
 
 /** Records sends instead of mailing; throws when told to, like an SMTP failure. */
 final class RecordingMailer extends MailService
@@ -140,6 +141,20 @@ final class MailBatchSendTest extends TestCase
         $orderIds = $this->createOrders(1);
         $batchId  = $this->createBatch(MailBatch::TYPE_ARRIVAL, $orderIds);
         PreOrder::setDelivered($orderIds[0], true);
+
+        $result = $this->sender()->sendNext($batchId);
+
+        self::assertSame(1, $result['skipped']);
+        self::assertSame([], $this->mailer->sentOrderIds);
+        self::assertNull(MailBatch::find($batchId)['open_type'], 'batch finished');
+    }
+
+    /** Skipped, not failed: a failed row is retried and would hold up the queue (141, 153). */
+    public function testBlockedRecipientIsSkipped(): void
+    {
+        $orderIds = $this->createOrders(1);
+        $batchId  = $this->createBatch(MailBatch::TYPE_ARRIVAL, $orderIds);
+        BlockedEmail::add(self::EMAIL, 'test');
 
         $result = $this->sender()->sendNext($batchId);
 

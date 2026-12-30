@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/../Models/MailBatch.php';
 require_once __DIR__ . '/../Models/PreOrder.php';
+require_once __DIR__ . '/../Models/BlockedEmail.php';
 require_once __DIR__ . '/OrderMailVars.php';
 require_once __DIR__ . '/ErrorSummary.php';
 
@@ -51,7 +52,8 @@ final class BulkMailSender
             if (!MailBatch::claim($batchId, $orderId)) {
                 continue; // another request has it
             }
-            if (!isset($recipients[$orderId])) {
+            // A blocked address would fail and be retried forever: skip it like a picked-up order
+            if (!isset($recipients[$orderId]) || BlockedEmail::isBlocked($recipients[$orderId]['customer_email'])) {
                 MailBatch::markSkipped($batchId, $orderId);
                 $result['skipped']++;
                 continue;

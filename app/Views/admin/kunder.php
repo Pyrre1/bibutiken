@@ -57,6 +57,83 @@
     </table>
 <?php endif; ?>
 
+<?php if (!$customer && $searchTerm === ''): ?>
+    <details class="admin-blocked-emails" id="sparrade" <?= $checkedBlock !== null ? 'open' : '' ?>>
+        <summary>Spärrade adresser (<?= count($blockedEmails) ?>)</summary>
+        <p class="muted">
+            För den som bett att aldrig få mejl. En spärrad adress får inga mejl och kan inte anmälas eller beställa.
+            Adressen sparas inte, bara orsak och datum. Vill personen tillbaka: kontrollera adressen och ta bort spärren.
+        </p>
+
+        <form method="post" class="admin-blocked-emails__form">
+            <input type="hidden" name="csrf_token" value="<?= Security::e(Security::csrfToken()) ?>">
+            <input type="hidden" name="action" value="block_email">
+            <label>E-post <input type="email" name="email" required autocomplete="off"></label>
+            <label>Orsak <input type="text" name="reason" required maxlength="<?= BlockedEmail::REASON_MAX_LENGTH ?>"
+                placeholder="T.ex. Bad om att slippa mejl, telefon"></label>
+            <button type="submit">Spärra</button>
+        </form>
+
+        <form method="post" class="admin-blocked-emails__form">
+            <input type="hidden" name="csrf_token" value="<?= Security::e(Security::csrfToken()) ?>">
+            <input type="hidden" name="action" value="check_blocked">
+            <label>E-post <input type="email" name="email" required autocomplete="off"></label>
+            <button type="submit">Kontrollera</button>
+        </form>
+
+        <?php if ($checkedBlock === false): ?>
+            <p><strong>Adressen är inte spärrad.</strong></p>
+        <?php elseif ($checkedBlock !== null): ?>
+            <p>
+                <strong>Spärrad sedan <?= Security::e(substr($checkedBlock['created_at'], 0, 10)) ?>:</strong>
+                <?= Security::e($checkedBlock['reason']) ?>
+            </p>
+            <button type="button" class="js-unblock"
+                    data-block-id="<?= $checkedBlock['id'] ?>"
+                    data-date="<?= Security::e(substr($checkedBlock['created_at'], 0, 10)) ?>"
+                    data-reason="<?= Security::e($checkedBlock['reason']) ?>">Ta bort spärren</button>
+        <?php endif; ?>
+
+        <?php if ($blockedEmails !== []): ?>
+            <table class="admin-table admin-table--tight">
+                <thead><tr><th>Datum</th><th>Orsak</th><th></th></tr></thead>
+                <tbody>
+                <?php foreach ($blockedEmails as $block): ?>
+                    <tr>
+                        <td><?= Security::e(substr($block['created_at'], 0, 10)) ?></td>
+                        <td><?= Security::e($block['reason']) ?></td>
+                        <td>
+                            <button type="button" class="js-unblock"
+                    data-block-id="<?= $block['id'] ?>"
+                    data-date="<?= Security::e(substr($block['created_at'], 0, 10)) ?>"
+                    data-reason="<?= Security::e($block['reason']) ?>">Ta bort</button>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        <?php endif; ?>
+    </details>
+
+    <!-- One dialog for every Ta bort: the address must be typed again, so the wrong row can't be lifted -->
+    <dialog id="modal-unblock">
+        <h2>Ta bort spärr</h2>
+        <form method="post">
+            <input type="hidden" name="csrf_token" value="<?= Security::e(Security::csrfToken()) ?>">
+            <input type="hidden" name="action" value="unblock_email">
+            <input type="hidden" name="block_id" id="unblock-block-id" value="">
+            <p>Spärrad <strong id="unblock-date"></strong>: <span id="unblock-reason"></span></p>
+            <label for="unblock-email">Skriv adressen igen för att ta bort spärren</label>
+            <input type="email" name="email" id="unblock-email" required autocomplete="off">
+            <p class="muted">Fel adress: ingenting ändras. Efter borttagningen kan adressen få mejl och anmälas igen.</p>
+            <div class="modal-actions">
+                <button type="button" id="btn-unblock-cancel" class="btn-secondary">Avbryt</button>
+                <button type="submit" class="btn-danger">Ta bort spärren</button>
+            </div>
+        </form>
+    </dialog>
+<?php endif; ?>
+
 <?php if (!empty($allCustomers) && !$customer): ?>
     <?php if ($inactiveCount > 0): ?>
         <?php $lastInactiveYear = (int) substr($retentionCutoff, 0, 4) - 1; ?>

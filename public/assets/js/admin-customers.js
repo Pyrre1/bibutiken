@@ -36,3 +36,23 @@ document.addEventListener('DOMContentLoaded', function () {
 
   renderPage();
 });
+// "Ta bort" on a blocked address: own dialog, the owner types the address again (141)
+document.addEventListener('DOMContentLoaded', function () {
+  const modal = document.getElementById('modal-unblock');
+  if (!modal) return;
+  const emailInput = document.getElementById('unblock-email');
+
+  document.querySelectorAll('.js-unblock').forEach(function (button) {
+    button.addEventListener('click', function () {
+      document.getElementById('unblock-block-id').value = button.dataset.blockId;
+      document.getElementById('unblock-date').textContent = button.dataset.date;
+      document.getElementById('unblock-reason').textContent = button.dataset.reason;
+      emailInput.value = '';
+      modal.showModal();
+      emailInput.focus();
+    });
+  });
+
+  // Closes on Avbryt or Esc only: a stray backdrop click must not lose the typed address
+  document.getElementById('btn-unblock-cancel').addEventListener('click', function () { modal.close(); });
+});
