@@ -33,6 +33,7 @@ final class LoginLogTest extends TestCase
         $pdo = Database::getConnection();
         $pdo->beginTransaction();
         $pdo->exec('DELETE FROM admin_login_log');
+        $pdo->exec('DELETE FROM admin_login_throttle'); // a lock left by manual dev logins must not refuse these
         $pdo->prepare('INSERT INTO admin_users (username, password_hash) VALUES (?, ?)')
             ->execute([self::TEST_USERNAME, password_hash(self::TEST_PASSWORD, PASSWORD_DEFAULT)]);
         $_SERVER['REMOTE_ADDR'] = self::TEST_IP;
@@ -77,17 +78,6 @@ final class LoginLogTest extends TestCase
             $this->loggedRows()
         );
         self::assertStringNotContainsString(self::WRONG_PASSWORD, $this->allLogText());
-    }
-
-    public function testAttemptOnLockedAccountIsLogged(): void
-    {
-        Database::getConnection()
-            ->prepare('UPDATE admin_users SET locked_until = DATE_ADD(NOW(), INTERVAL 1 HOUR) WHERE username = ?')
-            ->execute([self::TEST_USERNAME]);
-
-        Auth::attemptLogin(self::TEST_USERNAME, self::TEST_PASSWORD);
-
-        self::assertSame(LoginLog::RESULT_LOCKED, $this->loggedRows()[0]['result']);
     }
 
     public function testInvalidCsrfIsLoggedWithoutUsernameOrPassword(): void

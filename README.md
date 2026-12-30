@@ -173,6 +173,13 @@ Svara inom en månad från begäran.
 
 ---
 
+## Inloggning och spärr
+
+- Efter en lyckad inloggning sparar webbläsaren kakan `admin_device` i ett år. Den visar att enheten har loggat in förut.
+- Fem fel på 15 minuter spärrar bara den enheten i 15 minuter. Gissar någon annan ditt lösenord spärras deras försök, inte din vanliga dator eller telefon.
+- Loggar du in från en ny enhet (eller efter att ha rensat kakor) medan någon gissar kan du behöva vänta 15 minuter. Använd en enhet där du har loggat in förut.
+- Kakan används bara för admininloggningen. Kunder får den aldrig, så den står inte i integritetspolicyn.
+
 # Status
 
 Projektet är fortfarande under aktiv utveckling.

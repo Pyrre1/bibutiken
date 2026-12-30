@@ -1,15 +1,24 @@
 <?php
 
 require_once __DIR__ . '/Database.php';
+require_once __DIR__ . '/AdminDeviceCookie.php';
 require_once __DIR__ . '/../Models/LoginLog.php';
+require_once __DIR__ . '/../Models/LoginThrottle.php';
 
 class Auth
 {
-    private const MAX_ATTEMPTS = 5;
-    private const LOCKOUT_MINUTES = 15;
+    public const LOCKED_MESSAGE = 'För många försök. Försök igen om ' . LoginThrottle::WINDOW_MINUTES . ' minuter.';
+    private const INVALID_CSRF_MESSAGE = 'Ogiltig begäran, försök igen.';
 
     public static function attemptLogin(string $username, string $password): array
     {
+        $secretKey = self::secretKey();
+        $bucket = self::throttleBucket($secretKey);
+        // A locked attempt is not logged, so scripted guessing cannot grow admin_login_log.
+        if (!LoginThrottle::claim($bucket)) {
+            return ['success' => false, 'message' => self::LOCKED_MESSAGE];
+        }
+
         $pdo = Database::getConnection();
 
         $stmt = $pdo->prepare('SELECT * FROM admin_users WHERE username = ?');
@@ -21,20 +30,14 @@ class Auth
             return ['success' => false, 'message' => 'Fel användarnamn eller lösenord.'];
         }
 
-        if (!self::claimAttempt($pdo, (int) $user['id'])) {
-            LoginLog::record($user['username'], LoginLog::RESULT_LOCKED);
-            return ['success' => false, 'message' => 'Kontot är temporärt låst. Försök igen senare.'];
-        }
-
         if (!password_verify($password, $user['password_hash'])) {
             LoginLog::record($user['username'], LoginLog::RESULT_WRONG_PASSWORD);
             return ['success' => false, 'message' => 'Fel användarnamn eller lösenord.'];
         }
 
-        $stmt = $pdo->prepare('UPDATE admin_users SET failed_attempts = 0, locked_until = NULL WHERE id = ?');
-        $stmt->execute([$user['id']]);
-
+        LoginThrottle::clear($bucket);
         LoginLog::record($user['username'], LoginLog::RESULT_SUCCESS);
+        AdminDeviceCookie::send($secretKey);
 
         session_regenerate_id(true);
         $_SESSION['admin_id'] = $user['id'];
@@ -49,21 +52,28 @@ class Auth
         return ['success' => true];
     }
 
-    /**
-     * Counts the attempt as failed before the password is checked, in one atomic UPDATE, so parallel
-     * requests cannot all pass the lock check on the same count (finding 44). A success resets it.
-     * locked_until is set before failed_attempts so both read the old value, whatever the SQL mode.
-     */
-    private static function claimAttempt(PDO $pdo, int $userId): bool
+    /** Counts a failed CSRF check like a wrong password. Returns the error to show. */
+    public static function rejectInvalidCsrf(): string
     {
-        $stmt = $pdo->prepare(
-            'UPDATE admin_users
-             SET locked_until = IF(failed_attempts + 1 >= ?, NOW() + INTERVAL ? MINUTE, NULL),
-                 failed_attempts = failed_attempts + 1
-             WHERE id = ? AND (locked_until IS NULL OR locked_until <= NOW())'
-        );
-        $stmt->execute([self::MAX_ATTEMPTS, self::LOCKOUT_MINUTES, $userId]);
-        return $stmt->rowCount() === 1;
+        if (!LoginThrottle::claim(self::throttleBucket(self::secretKey()))) {
+            return self::LOCKED_MESSAGE;
+        }
+        // Username unchecked here, so not logged: it may be a password typed in the wrong field.
+        LoginLog::record(null, LoginLog::RESULT_CSRF);
+        return self::INVALID_CSRF_MESSAGE;
+    }
+
+    /** A browser that logged in before has its own counter; every other attempt shares one (finding 43). */
+    private static function throttleBucket(string $secretKey): string
+    {
+        $deviceId = AdminDeviceCookie::deviceId($_COOKIE[AdminDeviceCookie::NAME] ?? null, $secretKey);
+        return $deviceId === null ? LoginThrottle::UNKNOWN_DEVICES_BUCKET : LoginThrottle::deviceBucket($deviceId);
+    }
+
+    private static function secretKey(): string
+    {
+        $config = require __DIR__ . '/../../config/config.php';
+        return $config['mail']['secret_key'];
     }
 
     public static function isLoggedIn(): bool

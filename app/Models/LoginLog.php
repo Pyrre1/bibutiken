@@ -4,7 +4,6 @@ class LoginLog
 {
     public const RESULT_SUCCESS = 'success';
     public const RESULT_WRONG_PASSWORD = 'wrong_password';
-    public const RESULT_LOCKED = 'locked';
     public const RESULT_UNKNOWN_USER = 'unknown_user';
     public const RESULT_CSRF = 'csrf';
 

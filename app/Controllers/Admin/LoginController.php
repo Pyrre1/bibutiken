@@ -15,9 +15,7 @@ class LoginController
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!Security::validateCsrf($_POST['csrf_token'] ?? null)) {
-                // Username unchecked here, so not logged: it may be a password typed in the wrong field.
-                LoginLog::record(null, LoginLog::RESULT_CSRF);
-                $error = 'Ogiltig begäran, försök igen.';
+                $error = Auth::rejectInvalidCsrf();
             } else {
                 $result = Auth::attemptLogin(
                     RequestInput::string($_POST, 'username'),
