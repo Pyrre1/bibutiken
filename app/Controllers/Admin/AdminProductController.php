@@ -49,7 +49,7 @@ class AdminProductController
                     $result  = Product::deleteOrDeprecateProduct($productId);
                     $message = $result === 'deleted'
                         ? 'Produkten togs bort.'
-                        : 'Produkten har tidigare beställningar och är nu dold.';
+                        : 'Produkten har tidigare beställningar, lager eller butiksförsäljning och är nu dold.';
 
                 } elseif ($action === 'reorder') {
                     $ids = array_values(RequestInput::intList($_POST, 'ordered_ids'));

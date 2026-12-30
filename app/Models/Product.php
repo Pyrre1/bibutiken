@@ -110,10 +110,22 @@ class Product
             ->execute([(int) $active, $productId]);
     }
 
+    /** Orders, stock and shop sales all point at the product (FK RESTRICT for the last two, 81). */
+    private static function productHasHistory(int $productId): bool
+    {
+        $stmt = Database::getConnection()->prepare(
+            'SELECT EXISTS (SELECT 1 FROM pre_order_items WHERE product_id = ?)
+                OR EXISTS (SELECT 1 FROM lagersaldo WHERE product_id = ?)
+                OR EXISTS (SELECT 1 FROM local_sales WHERE product_id = ?)'
+        );
+        $stmt->execute([$productId, $productId, $productId]);
+        return (bool) $stmt->fetchColumn();
+    }
+
     public static function deleteOrDeprecateProduct(int $productId): string
     {
         $pdo = Database::getConnection();
-        if (self::productHasOrders($productId)) {
+        if (self::productHasHistory($productId)) {
             $pdo->prepare('UPDATE products SET deprecated = 1, active = 0 WHERE id = ?')
                 ->execute([$productId]);
             return 'deprecated';
