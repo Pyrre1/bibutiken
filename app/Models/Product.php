@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/../Core/Database.php';
+require_once __DIR__ . '/StockSeason.php';
 
 class Product
 {
@@ -64,26 +65,42 @@ class Product
         return (int) $pdo->lastInsertId();
     }
 
-    public static function updateProduct(int $productId, string $name, int $priceOre, bool $needsManualWork): void
+    /**
+     * Order lines show the live product name, so renaming a product with orders would
+     * rewrite old orders: it is deprecated and replaced instead (80).
+     *
+     * @return int the product's id after the edit: a new id when it was replaced
+     */
+    public static function updateProduct(int $productId, string $name, int $priceOre, bool $needsManualWork): int
     {
         $pdo = Database::getConnection();
 
         $stmt = $pdo->prepare('SELECT name, sort_order FROM products WHERE id = ?');
         $stmt->execute([$productId]);
         $current = $stmt->fetch();
+        if ($current === false) {
+            throw new InvalidArgumentException("Unknown product id {$productId}");
+        }
 
-        if ($current['name'] !== $name && self::productHasOrders($productId)) {
-            $pdo->prepare('UPDATE products SET deprecated = 1, active = 0 WHERE id = ?')
-                ->execute([$productId]);
+        if ($current['name'] === $name || !self::productHasOrders($productId)) {
+            $pdo->prepare(
+                'UPDATE products SET name = ?, price_ore = ?, needs_manual_work = ? WHERE id = ?'
+            )->execute([$name, $priceOre, (int) $needsManualWork, $productId]);
+            return $productId;
+        }
+
+        return Database::transaction(function (PDO $pdo) use ($productId, $name, $priceOre, $needsManualWork, $current): int {
             $pdo->prepare(
                 'INSERT INTO products (name, price_ore, needs_manual_work, active, sort_order, deprecated)
                 VALUES (?, ?, ?, 1, ?, 0)'
             )->execute([$name, $priceOre, (int) $needsManualWork, $current['sort_order']]);
-        } else {
-            $pdo->prepare(
-                'UPDATE products SET name = ?, price_ore = ?, needs_manual_work = ? WHERE id = ?'
-            )->execute([$name, $priceOre, (int) $needsManualWork, $productId]);
-        }
+            $newProductId = (int) $pdo->lastInsertId();
+
+            StockSeason::carryOver($productId, $newProductId);
+            $pdo->prepare('UPDATE products SET deprecated = 1, active = 0 WHERE id = ?')
+                ->execute([$productId]);
+            return $newProductId;
+        });
     }
 
     public static function setProductActive(int $productId, bool $active): void

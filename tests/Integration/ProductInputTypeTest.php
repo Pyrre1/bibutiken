@@ -128,6 +128,20 @@ final class ProductInputTypeTest extends TestCase
         self::assertStringContainsString('Produkten finns inte längre', $page);
     }
 
+    /** 80: the stock list then shows today's carried rows under the new name, so say why. */
+    public function testRenamingProductWithOrdersSaysStockWasCarried(): void
+    {
+        $pdo = Database::getConnection();
+        $pdo->prepare('INSERT INTO pre_orders (order_number, customer_id) VALUES (?, NULL)')
+            ->execute(['RN-' . bin2hex(random_bytes(4))]);
+        $pdo->prepare('INSERT INTO pre_order_items (pre_order_id, product_id, quantity, unit_price_ore) VALUES (?, ?, 1, 9900)')
+            ->execute([(int) $pdo->lastInsertId(), $this->productId]);
+
+        $page = $this->runController(['action' => 'update', 'product_id' => self::PRODUCT_PLACEHOLDER, 'name' => self::TEST_NAME . ' ny', 'price_kr' => '99']);
+
+        self::assertStringContainsString('lagret som var kvar fördes över', $page);
+    }
+
     public function testValidStockAndSalesAreSaved(): void
     {
         $this->runController(self::stockPost(['saldo_price_kr' => '125,50']));

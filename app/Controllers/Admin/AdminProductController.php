@@ -35,8 +35,10 @@ class AdminProductController
                         $error = 'Produkten finns inte längre.';
                     }
                     if ($error === null) {
-                        Product::updateProduct($productId, $name, $priceOre, !empty($_POST['needs_manual_work']));
-                        $message = 'Produkt uppdaterad.';
+                        $savedId = Product::updateProduct($productId, $name, $priceOre, !empty($_POST['needs_manual_work']));
+                        $message = $savedId === $productId
+                            ? 'Produkt uppdaterad.'
+                            : 'Produkt uppdaterad. Den har beställningar, så den sparades som ny produkt och lagret som var kvar fördes över.';
                     }
 
                 } elseif ($action === 'toggle_active') {

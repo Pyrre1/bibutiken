@@ -404,7 +404,8 @@ class PreOrder
 
     /**
      * Every stock batch with its FIFO remainder ("Kvar"). Batches older than a year
-     * with nothing left are marked hidden.
+     * with nothing left are marked hidden. Deprecated products are left out: after a
+     * rename their stock lives on in the new product (80).
      */
     public static function getLagersaldo(): array
     {
@@ -414,6 +415,7 @@ class PreOrder
                     l.quantity, l.restocked_at, l.calculated_price_ore
             FROM lagersaldo l
             JOIN products p ON p.id = l.product_id
+            WHERE p.deprecated = 0
             ORDER BY l.restocked_at DESC, l.created_at DESC, l.id DESC'
         )->fetchAll();
 

@@ -35,12 +35,12 @@ final class StockSeason
      */
     public static function summary(): array
     {
-        $batches = PreOrder::getLagersaldo();
-        $sales = (int) Database::getConnection()->query('SELECT COUNT(*) FROM local_sales')->fetchColumn();
+        $pdo = Database::getConnection();
+        // Counts every row: a renamed product's frozen rows (80) are deleted too, but never carried.
         return [
-            'batches' => count($batches),
-            'sales'   => $sales,
-            'carried' => count(self::batchesWithStock($batches)),
+            'batches' => (int) $pdo->query('SELECT COUNT(*) FROM lagersaldo')->fetchColumn(),
+            'sales'   => (int) $pdo->query('SELECT COUNT(*) FROM local_sales')->fetchColumn(),
+            'carried' => count(self::batchesWithStock(PreOrder::getLagersaldo())),
         ];
     }
 
@@ -54,18 +54,9 @@ final class StockSeason
             $closedAt = (string) $pdo->query('SELECT NOW()')->fetchColumn();
 
             $pdo->exec('DELETE FROM local_sales');
-            $delete = $pdo->prepare('DELETE FROM lagersaldo WHERE id = ?');
-            foreach ($batches as $batch) {
-                $delete->execute([$batch['id']]);
-            }
-
-            $insert = $pdo->prepare(
-                'INSERT INTO lagersaldo (product_id, quantity, restocked_at, calculated_price_ore)
-                VALUES (?, ?, CURDATE(), ?)'
-            );
-            // getLagersaldo is newest first; insert oldest first so FIFO order survives (same date, id order).
-            foreach (array_reverse(self::batchesWithStock($batches)) as $batch) {
-                $insert->execute([$batch['product_id'], $batch['remaining'], $batch['calculated_price_ore']]);
+            $pdo->exec('DELETE FROM lagersaldo');
+            foreach (self::batchesWithStock($batches) as $batch) {
+                self::insertCarried($pdo, $batch, (int) $batch['product_id']);
             }
 
             Settings::set(self::FIRST_ORDER_KEY, (string) $firstOrderId);
@@ -74,8 +65,36 @@ final class StockSeason
         });
     }
 
+    /**
+     * Rename with orders (80): what is left of the old product's stock becomes new rows on
+     * the new product. The old rows stay, frozen, so old orders keep their batches.
+     * Call before the old product is deprecated: deprecated products have no stock list rows.
+     */
+    public static function carryOver(int $fromProductId, int $toProductId): void
+    {
+        $pdo = Database::getConnection();
+        $batches = array_filter(
+            PreOrder::getLagersaldo(),
+            fn(array $batch): bool => (int) $batch['product_id'] === $fromProductId
+        );
+        foreach (self::batchesWithStock($batches) as $batch) {
+            self::insertCarried($pdo, $batch, $toProductId);
+        }
+    }
+
+    /** @return list<array> batches with stock left, oldest first (getLagersaldo is newest first) */
     private static function batchesWithStock(array $batches): array
     {
-        return array_values(array_filter($batches, fn(array $batch): bool => $batch['remaining'] > 0));
+        $withStock = array_filter($batches, fn(array $batch): bool => $batch['remaining'] > 0);
+        return array_reverse(array_values($withStock));
+    }
+
+    /** Dated today: same date for all carried rows, so FIFO keeps their order by id. */
+    private static function insertCarried(PDO $pdo, array $batch, int $productId): void
+    {
+        $pdo->prepare(
+            'INSERT INTO lagersaldo (product_id, quantity, restocked_at, calculated_price_ore)
+            VALUES (?, ?, CURDATE(), ?)'
+        )->execute([$productId, $batch['remaining'], $batch['calculated_price_ore']]);
     }
 }
