@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/../Core/Database.php';
 require_once __DIR__ . '/../Core/AnonymizedEmail.php';
+require_once __DIR__ . '/../Core/StockFifo.php';
 
 class PreOrder
 {
@@ -298,195 +299,105 @@ class PreOrder
 
     /**
      * Recalculates actual_price_ore and actual_price_note for all
-     * pre_order_items of a given product. Call after any lagersaldo
-     * or local_sales change for that product.
+     * pre_order_items of a given product, and calculated_price_ore of its
+     * local sales. Call after any lagersaldo or local_sales change for that product.
      */
     public static function recalcProductPrices(int $productId): void
     {
         $pdo = Database::getConnection();
+        $allocation = StockFifo::allocate(self::fifoBatches($productId), self::fifoEvents($productId));
 
-        // 1. Reset existing calculations for this product
-        $pdo->prepare(
-            'UPDATE pre_order_items
-            SET actual_price_ore = NULL, actual_price_note = NULL
-            WHERE product_id = ?'
-        )->execute([$productId]);
+        $itemStmt = $pdo->prepare(
+            'UPDATE pre_order_items SET actual_price_ore = ?, actual_price_note = ? WHERE id = ?'
+        );
+        foreach ($allocation['items'] as $itemId => $price) {
+            $itemStmt->execute([$price['price_ore'], $price['note'], $itemId]);
+        }
 
-        // 2. Load lagersaldo (stock in) — sorted by restocked_at, then created_at
-        $stockStmt = $pdo->prepare(
-            'SELECT quantity, calculated_price_ore, restocked_at
+        $saleStmt = $pdo->prepare('UPDATE local_sales SET calculated_price_ore = ? WHERE id = ?');
+        foreach ($allocation['local_sales'] as $saleId => $priceOre) {
+            $saleStmt->execute([$priceOre, $saleId]);
+        }
+    }
+
+    /** @return list<array{id: int, quantity: int, price_ore: int}> oldest first */
+    private static function fifoBatches(int $productId): array
+    {
+        $stmt = Database::getConnection()->prepare(
+            'SELECT id, quantity, calculated_price_ore
             FROM lagersaldo
             WHERE product_id = ?
-            ORDER BY restocked_at ASC, created_at ASC'
+            ORDER BY restocked_at ASC, created_at ASC, id ASC'
         );
-        $stockStmt->execute([$productId]);
-        $batches = $stockStmt->fetchAll(); // each: [quantity, calculated_price_ore, restocked_at]
+        $stmt->execute([$productId]);
+        return array_map(fn(array $row): array => [
+            'id'        => (int) $row['id'],
+            'quantity'  => (int) $row['quantity'],
+            'price_ore' => (int) $row['calculated_price_ore'],
+        ], $stmt->fetchAll());
+    }
 
-        if (empty($batches)) return; // no stock entered yet, nothing to calculate
+    /** @return list<array{type: string, id: int, quantity: int, date: string}> */
+    private static function fifoEvents(int $productId): array
+    {
+        $pdo = Database::getConnection();
+        $events = [];
 
-        // 3. Build unified consumption event queue sorted by date
-        // local_sales
-        $lsStmt = $pdo->prepare(
-            'SELECT id, quantity, sold_at AS event_date
-            FROM local_sales
-            WHERE product_id = ?'
-        );
-        $lsStmt->execute([$productId]);
-        $localSales = $lsStmt->fetchAll();
+        $sales = $pdo->prepare('SELECT id, quantity, sold_at FROM local_sales WHERE product_id = ?');
+        $sales->execute([$productId]);
+        foreach ($sales->fetchAll() as $sale) {
+            $events[] = [
+                'type'     => StockFifo::TYPE_LOCAL_SALE,
+                'id'       => (int) $sale['id'],
+                'quantity' => (int) $sale['quantity'],
+                'date'     => $sale['sold_at'],
+            ];
+        }
 
-        // pre_order_items (joined to get the order date)
-        $poStmt = $pdo->prepare(
-            'SELECT i.id AS item_id, i.quantity, o.created_at AS event_date,
-                    "preorder" AS event_type, i.id AS ls_id
+        $items = $pdo->prepare(
+            'SELECT i.id, i.quantity, o.created_at
             FROM pre_order_items i
             JOIN pre_orders o ON o.id = i.pre_order_id
             WHERE i.product_id = ?'
         );
-        $poStmt->execute([$productId]);
-        $preorderItems = $poStmt->fetchAll();
-
-        // Merge and sort by event_date ASC, preorders before local_sales on same date
-        $events = [];
-        foreach ($localSales as $ls) {
+        $items->execute([$productId]);
+        foreach ($items->fetchAll() as $item) {
             $events[] = [
-                'type'     => 'local_sale',
-                'ls_id'    => (int)$ls['id'],
-                'item_id'  => null,
-                'quantity' => (int)$ls['quantity'],
-                'date'     => $ls['event_date'],
+                'type'     => StockFifo::TYPE_PREORDER,
+                'id'       => (int) $item['id'],
+                'quantity' => (int) $item['quantity'],
+                'date'     => $item['created_at'],
             ];
         }
-        foreach ($preorderItems as $pi) {
-            $events[] = [
-                'type'     => 'preorder',
-                'item_id'  => (int)$pi['item_id'],
-                'quantity' => (int)$pi['quantity'],
-                'date'     => $pi['event_date'],
-            ];
-        }
-        usort($events, fn($a, $b) => strcmp($a['date'], $b['date']));
-
-        // 4. Build mutable batch queue (FIFO)
-        // Each entry: ['remaining' => int, 'price_ore' => int, 'date' => string]
-        $queue = [];
-        foreach ($batches as $b) {
-            $queue[] = [
-                'remaining' => (int)$b['quantity'],
-                'price_ore' => (int)$b['calculated_price_ore'],
-                'date'      => $b['restocked_at'],
-            ];
-        }
-
-        // 5. Walk events, deplete queue
-        $updateStmt = $pdo->prepare(
-            'UPDATE pre_order_items
-            SET actual_price_ore = ?, actual_price_note = ?
-            WHERE id = ?'
-        );
-
-        foreach ($events as $event) {
-            $needed = $event['quantity'];
-
-            // Consume from queue for local_sales — also record price per unit
-            if ($event['type'] === 'local_sale') {
-                $lsSegments = [];
-                while ($needed > 0 && !empty($queue)) {
-                    $take = min($needed, $queue[0]['remaining']);
-                    $lsSegments[] = ['qty' => $take, 'price_ore' => $queue[0]['price_ore']];
-                    $queue[0]['remaining'] -= $take;
-                    $needed -= $take;
-                    if ($queue[0]['remaining'] === 0) array_shift($queue);
-                }
-                if ($needed > 0) {
-                    $lsSegments[] = ['qty' => $needed, 'price_ore' => null];
-                }
-                // Store price (first segment price — straddle local sales are rare,
-                // store the dominant price or null if unknown)
-                $lsPrice = count($lsSegments) === 1
-                    ? $lsSegments[0]['price_ore']
-                    : null;
-                $pdo->prepare(
-                    'UPDATE local_sales SET calculated_price_ore = ? WHERE id = ?'
-                )->execute([$lsPrice, $event['ls_id']]);
-                continue;
-            }
-
-            // preorder item — consume from FIFO queue regardless of order date.
-            // Orders are already sorted by date in the event queue, so position
-            // in the queue is correct. Batch eligibility is not date-gated.
-            $segments  = [];
-            $remaining = $needed;
-
-            while ($remaining > 0) {
-                if (!empty($queue)) {
-                    $take = min($remaining, $queue[0]['remaining']);
-                    $segments[] = ['qty' => $take, 'price_ore' => $queue[0]['price_ore']];
-                    $queue[0]['remaining'] -= $take;
-                    $remaining -= $take;
-                    if ($queue[0]['remaining'] === 0) array_shift($queue);
-                } else {
-                    // Stock exhausted — no restock entered yet for remaining units
-                    $segments[] = ['qty' => $remaining, 'price_ore' => null];
-                    $remaining = 0;
-                }
-            }
-
-            // Determine what to write
-            if (count($segments) === 1) {
-                $priceOre  = $segments[0]['price_ore'];
-                $note      = null;
-            } else {
-                // Straddle — build note like "3 à 123kr / 2 à okänt pris"
-                $parts = [];
-                $priceOre = null;
-                foreach ($segments as $seg) {
-                    if ($seg['price_ore'] !== null) {
-                        $parts[] = $seg['qty'] . ' à ' . ($seg['price_ore'] / 100) . 'kr';
-                    } else {
-                        $parts[] = $seg['qty'] . ' à okänt pris';
-                    }
-                }
-                $note = implode(' / ', $parts);
-            }
-
-            $updateStmt->execute([$priceOre, $note, $event['item_id']]);
-        }
+        return $events;
     }
 
     // ── Lagersaldo ─────────────────────────────────────────────
 
+    /**
+     * Every stock batch with its FIFO remainder ("Kvar"). Batches older than a year
+     * with nothing left are marked hidden.
+     */
     public static function getLagersaldo(): array
     {
         $pdo = Database::getConnection();
-        // Show entries newer than 1 year, OR entries from older batches
-        // that still have stock remaining (consumed < quantity).
-        // "Consumed" = local_sales + pre_order_items for that product after restocked_at.
-        $stmt = $pdo->query(
+        $rows = $pdo->query(
             'SELECT l.id, l.product_id, p.name AS product_name,
-                    l.quantity, l.restocked_at, l.calculated_price_ore,
-                    COALESCE(
-                        (SELECT SUM(ls.quantity)
-                        FROM local_sales ls
-                        WHERE ls.product_id = l.product_id
-                            AND ls.sold_at >= l.restocked_at),
-                    0) +
-                    COALESCE(
-                        (SELECT SUM(i.quantity)
-                        FROM pre_order_items i
-                        JOIN pre_orders o ON o.id = i.pre_order_id
-                        WHERE i.product_id = l.product_id
-                            AND DATE(o.created_at) >= l.restocked_at),
-                    0) AS consumed
+                    l.quantity, l.restocked_at, l.calculated_price_ore
             FROM lagersaldo l
             JOIN products p ON p.id = l.product_id
             ORDER BY l.restocked_at DESC, l.created_at DESC'
-        );
-        $rows = $stmt->fetchAll();
+        )->fetchAll();
+
+        $remainingByBatch = [];
+        foreach (array_unique(array_column($rows, 'product_id')) as $productId) {
+            $allocation = StockFifo::allocate(self::fifoBatches((int) $productId), self::fifoEvents((int) $productId));
+            $remainingByBatch += $allocation['remaining'];
+        }
 
         $cutoff = date('Y-m-d', strtotime('-1 year'));
         foreach ($rows as &$row) {
-            $remaining = $row['quantity'] - $row['consumed'];
-            $row['remaining'] = max(0, $remaining);
+            $row['remaining'] = $remainingByBatch[(int) $row['id']];
             $row['hidden'] = ($row['restocked_at'] < $cutoff && $row['remaining'] <= 0);
         }
         unset($row);
