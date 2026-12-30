@@ -42,11 +42,24 @@ final class StockFifo
         return $result;
     }
 
-    /** @return list<array{type: string, id: int, quantity: int, date: string}> */
+    /**
+     * By calendar day, then pre-orders before shop sales (36): a shop sale has a date
+     * only, so comparing the full strings put it before every pre-order of that day.
+     * Then exact time and id, so equal events never depend on SQL row order.
+     *
+     * @return list<array{type: string, id: int, quantity: int, date: string}>
+     */
     private static function sortEvents(array $events): array
     {
-        usort($events, fn(array $a, array $b): int => strcmp($a['date'], $b['date']));
+        usort($events, fn(array $a, array $b): int => self::sortKey($a) <=> self::sortKey($b));
         return $events;
+    }
+
+    private static function sortKey(array $event): array
+    {
+        $dayLength = strlen('YYYY-MM-DD');
+        $typeRank = $event['type'] === self::TYPE_PREORDER ? 0 : 1;
+        return [substr($event['date'], 0, $dayLength), $typeRank, $event['date'], $event['id']];
     }
 
     /**

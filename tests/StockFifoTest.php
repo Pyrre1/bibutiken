@@ -63,6 +63,40 @@ final class StockFifoTest extends TestCase
         self::assertSame(self::NEW_PRICE_ORE, $allocation['items'][6]['price_ore']);
     }
 
+    /** 36: a shop sale has a date only, so plain string order put it before every pre-order that day. */
+    public function testPreorderComesBeforeShopSaleOnTheSameDay(): void
+    {
+        $allocation = StockFifo::allocate($this->twoBatches(), [
+            $this->localSale(1, 10, '2026-08-01'),
+            $this->preorder(5, 1, '2026-08-01 10:00:00'),
+        ]);
+
+        self::assertSame(self::OLD_PRICE_ORE, $allocation['items'][5]['price_ore']);
+        self::assertNull($allocation['local_sales'][1], 'split: 9 from the old batch, 1 from the new');
+    }
+
+    public function testShopSaleOnAnEarlierDayStillComesFirst(): void
+    {
+        $allocation = StockFifo::allocate($this->twoBatches(), [
+            $this->preorder(5, 1, '2026-08-02 08:00:00'),
+            $this->localSale(1, 10, '2026-08-01'),
+        ]);
+
+        self::assertSame(self::OLD_PRICE_ORE, $allocation['local_sales'][1]);
+        self::assertSame(self::NEW_PRICE_ORE, $allocation['items'][5]['price_ore']);
+    }
+
+    public function testSameTimeEventsKeepIdOrder(): void
+    {
+        $allocation = StockFifo::allocate($this->twoBatches(), [
+            $this->preorder(7, 1, '2026-08-01 10:00:00'),
+            $this->preorder(6, 10, '2026-08-01 10:00:00'),
+        ]);
+
+        self::assertSame(self::OLD_PRICE_ORE, $allocation['items'][6]['price_ore']);
+        self::assertSame(self::NEW_PRICE_ORE, $allocation['items'][7]['price_ore']);
+    }
+
     private function twoBatches(): array
     {
         return [
