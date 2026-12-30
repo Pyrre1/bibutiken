@@ -215,8 +215,7 @@ class PreOrder
     {
         $pdo = Database::getConnection();
         
-        // Get new product details
-        $prod = $pdo->prepare('SELECT price_ore, needs_manual_work FROM products WHERE id = ?');
+        $prod = $pdo->prepare('SELECT needs_manual_work FROM products WHERE id = ?');
         $prod->execute([$productId]);
         $product = $prod->fetch();
         if (!$product) return;
@@ -225,21 +224,21 @@ class PreOrder
         $old->execute([$itemId]);
         $oldProductId = $old->fetchColumn();
 
+        // unit_price_ore is never written here (162): it is the price when the line was made,
+        // and a later list price or product change must not rewrite it.
         // Same product (33): the one "Spara" form always posts product + quantity, so keep
         // the manual-work flag and status; only a new product starts the work over.
         if ((int) $oldProductId === $productId) {
-            $pdo->prepare('UPDATE pre_order_items SET quantity = ?, unit_price_ore = ? WHERE id = ?')
-                ->execute([$quantity, $product['price_ore'], $itemId]);
+            $pdo->prepare('UPDATE pre_order_items SET quantity = ? WHERE id = ?')
+                ->execute([$quantity, $itemId]);
         } else {
             $pdo->prepare(
                 'UPDATE pre_order_items
-                SET product_id = ?, quantity = ?, unit_price_ore = ?, needs_manual_work = ?,
-                    manual_work_status = ?
+                SET product_id = ?, quantity = ?, needs_manual_work = ?, manual_work_status = ?
                 WHERE id = ?'
             )->execute([
                 $productId,
                 $quantity,
-                $product['price_ore'],
                 $product['needs_manual_work'],
                 $product['needs_manual_work'] ? 'ej_behandlad' : 'ej_tillämplig',
                 $itemId,
