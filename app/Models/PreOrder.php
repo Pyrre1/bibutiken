@@ -569,11 +569,12 @@ class PreOrder
     }
 
     // Anonymized customers (75) never enter a batch: a refused send would block the queue (153)
+    // No DISTINCT in vara (32): two identical lines are two lines, one per item row.
     private const MAIL_RECIPIENT_SELECT =
         'SELECT o.id AS order_id, o.order_number,
                 o.info_sent_at, o.paminnelse_sent_at, o.reminders_count,
                 c.id AS customer_id, c.name AS customer_name, c.email AS customer_email,
-                GROUP_CONCAT(DISTINCT p.name, " × ", i.quantity, " st" ORDER BY p.sort_order SEPARATOR "\n") AS vara
+                GROUP_CONCAT(p.name, " × ", i.quantity, " st" ORDER BY p.sort_order, i.id SEPARATOR "\n") AS vara
          FROM pre_orders o
          JOIN customers c ON c.id = o.customer_id
              AND c.email NOT LIKE "%@' . AnonymizedEmail::DOMAIN . '"
