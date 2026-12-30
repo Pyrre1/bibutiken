@@ -129,6 +129,7 @@
 <div class="saldo-section">
     <h2>Lagerpåfyllning</h2>
 
+    <?php // Hidden products too (84): hidden stops new orders, the goods may still be on the shelf. $products has no deprecated rows. ?>
     <form method="post" class="saldo-add-form">
         <input type="hidden" name="csrf_token" value="<?= Security::e(Security::csrfToken()) ?>">
         <input type="hidden" name="action" value="lagersaldo_create">
@@ -138,9 +139,7 @@
                 <select id="saldo-product" name="saldo_product_id" required>
                     <option value="">- välj -</option>
                     <?php foreach ($products as $p): ?>
-                        <?php if ($p['active'] && !$p['deprecated']): ?>
-                        <option value="<?= $p['id'] ?>"><?= Security::e($p['name']) ?></option>
-                        <?php endif; ?>
+                        <option value="<?= $p['id'] ?>"><?= Security::e($p['name']) ?><?= $p['active'] ? '' : ' (dold)' ?></option>
                     <?php endforeach; ?>
                 </select>
             </div>
@@ -258,9 +257,7 @@
                     <select name="ls_product_id[]" required>
                         <option value="">- välj -</option>
                         <?php foreach ($products as $p): ?>
-                            <?php if ($p['active'] && !$p['deprecated']): ?>
-                            <option value="<?= $p['id'] ?>"><?= Security::e($p['name']) ?></option>
-                            <?php endif; ?>
+                            <option value="<?= $p['id'] ?>"><?= Security::e($p['name']) ?><?= $p['active'] ? '' : ' (dold)' ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
