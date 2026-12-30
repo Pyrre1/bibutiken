@@ -101,6 +101,15 @@ final class StockSeasonTest extends TestCase
         self::assertSame(0, StockSeason::summary()['sales']);
     }
 
+    public function testSummaryCountsUnitsLeft(): void
+    {
+        $before = StockSeason::summary()['units'];
+
+        $this->order(3);
+
+        self::assertSame($before - 3, StockSeason::summary()['units']);
+    }
+
     private function order(int $quantity): int
     {
         $order = PreOrder::insertOrder('Säsong Test', 'season-test@example.invalid', [[

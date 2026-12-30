@@ -51,6 +51,9 @@ final class StockSeasonActionTest extends TestCase
 
         self::assertStringContainsString('Stäng säsong', $page);
         self::assertStringContainsString('name="action" value="season_close"', $page);
+        // 163: says stock is carried over, not how many rows are deleted
+        self::assertStringContainsString('förs över som ingående lager med dagens datum', $page);
+        self::assertStringNotContainsString('med det som är kvar sparas', $page);
     }
 
     public function testClosePostRemovesShopSales(): void
@@ -59,6 +62,7 @@ final class StockSeasonActionTest extends TestCase
 
         self::assertSame(0, $this->localSaleCount());
         self::assertStringContainsString('Säsongen är stängd', $page);
+        self::assertStringContainsString('fördes över som ingående lager', $page);
     }
 
     public function testCloseWithBadCsrfChangesNothing(): void

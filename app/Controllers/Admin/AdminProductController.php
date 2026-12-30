@@ -80,10 +80,9 @@ class AdminProductController
                 } elseif ($action === 'season_close') {
                     $closed  = StockSeason::close();
                     $message = sprintf(
-                        'Säsongen är stängd. %d lagerrader med det som var kvar fördes över, %d gamla lagerrader och %d butiksförsäljningar togs bort.',
-                        $closed['carried'],
-                        $closed['batches'],
-                        $closed['sales']
+                        'Säsongen är stängd. %d st i %d rader fördes över som ingående lager. Gamla lagerrader och butiksförsäljningar togs bort.',
+                        $closed['units'],
+                        $closed['carried']
                     );
 
                 } elseif ($action === 'local_sale_delete') {

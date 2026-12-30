@@ -328,7 +328,7 @@
         <input type="hidden" name="csrf_token" value="<?= Security::e(Security::csrfToken()) ?>">
         <input type="hidden" name="action" value="season_close">
         <button type="submit"
-            onclick="return confirm('Stäng säsongen? <?= (int) $seasonSummary['batches'] ?> lagerrader och <?= (int) $seasonSummary['sales'] ?> butiksförsäljningar tas bort, <?= (int) $seasonSummary['carried'] ?> rader med det som är kvar sparas. Det går inte att ångra.')">
+            onclick="return confirm('Stäng säsongen? Det som är kvar i lager (<?= (int) $seasonSummary['units'] ?> st i <?= (int) $seasonSummary['carried'] ?> rader) förs över som ingående lager med dagens datum. Gamla lagerrader och butiksförsäljningar tas bort. Det går inte att ångra.')">
             Stäng säsong
         </button>
     </form>

@@ -29,22 +29,24 @@ final class StockSeason
     }
 
     /**
-     * What close() would do now: batches and shop sales removed, batches carried over.
+     * What close() would do now: batches and shop sales removed, batches (rows) and units carried over.
      *
-     * @return array{batches: int, sales: int, carried: int}
+     * @return array{batches: int, sales: int, carried: int, units: int}
      */
     public static function summary(): array
     {
         $pdo = Database::getConnection();
+        $carried = self::batchesWithStock(PreOrder::getLagersaldo());
         // Counts every row: a renamed product's frozen rows (80) are deleted too, but never carried.
         return [
             'batches' => (int) $pdo->query('SELECT COUNT(*) FROM lagersaldo')->fetchColumn(),
             'sales'   => (int) $pdo->query('SELECT COUNT(*) FROM local_sales')->fetchColumn(),
-            'carried' => count(self::batchesWithStock(PreOrder::getLagersaldo())),
+            'carried' => count($carried),
+            'units'   => array_sum(array_column($carried, 'remaining')),
         ];
     }
 
-    /** @return array{batches: int, sales: int, carried: int} what was done */
+    /** @return array{batches: int, sales: int, carried: int, units: int} what was done */
     public static function close(): array
     {
         return Database::transaction(function (PDO $pdo): array {
