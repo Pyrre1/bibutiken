@@ -4,6 +4,7 @@ use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/../../app/Core/Database.php';
 require_once __DIR__ . '/../../app/Models/CustomerRetention.php';
+require_once __DIR__ . '/../../app/Models/StockSeason.php';
 
 /**
  * "Gallra gamla kunder" (130): customers inactive for 3 seasons are deleted, their
@@ -52,6 +53,23 @@ final class CustomerRetentionTest extends TestCase
         self::assertNotNull($order, 'order kept: FIFO walks every order ever placed');
         self::assertNull($order['customer_id']);
         self::assertSame(1, $this->rowCount('pre_order_items', 'pre_order_id', $orderId));
+    }
+
+    /** 160: FIFO no longer reads orders from before the season close, so they can go. */
+    public function testDeletesOrdersFromAClosedSeasonAndDetachesNewerOnes(): void
+    {
+        $customerId = $this->createCustomer(self::EMAIL, self::OLD);
+        $closedSeasonOrderId = $this->createOrder($customerId, self::OLD);
+        StockSeason::close();
+        $currentSeasonOrderId = $this->createOrder($customerId, self::OLD);
+
+        CustomerRetention::pruneInactive(self::CUTOFF);
+
+        self::assertNull($this->order($closedSeasonOrderId));
+        self::assertSame(0, $this->rowCount('pre_order_items', 'pre_order_id', $closedSeasonOrderId));
+        $currentOrder = $this->order($currentSeasonOrderId);
+        self::assertNotNull($currentOrder, 'current season order kept: FIFO still reads it');
+        self::assertNull($currentOrder['customer_id']);
     }
 
     public static function recentActivity(): array

@@ -1,13 +1,15 @@
 <?php
 
 require_once __DIR__ . '/../Core/Database.php';
+require_once __DIR__ . '/StockSeason.php';
 
 /**
  * GDPR storage limitation (130, decisions 2026-12-22 and 2026-12-29): a customer with no
  * order, signup or role subscription in the last 3 seasons is deleted.
- * Orders are kept without customer: FIFO prices walk every order ever placed, so deleting
- * one would shift current orders onto older stock batches. With no customer_id an order
- * holds no personal data (pre_orders has no name or address since db/008).
+ * Their orders from before the last season close are deleted too (160): FIFO no longer
+ * reads them (157). Newer orders are kept without customer: FIFO still walks them, so
+ * deleting one would shift other orders onto older stock batches. With no customer_id an
+ * order holds no personal data (pre_orders has no name or address since db/008).
  */
 class CustomerRetention
 {
@@ -68,9 +70,11 @@ class CustomerRetention
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    /** Role assignments and unsubscribe history go by ON DELETE CASCADE. */
+    /** Role assignments, unsubscribe history and order lines go by ON DELETE CASCADE. */
     private static function deleteCustomer(PDO $pdo, int $customerId, string $email): void
     {
+        $pdo->prepare('DELETE FROM pre_orders WHERE customer_id = ? AND id < ?')
+            ->execute([$customerId, StockSeason::firstOrderId()]);
         $pdo->prepare('UPDATE pre_orders SET customer_id = NULL WHERE customer_id = ?')
             ->execute([$customerId]);
         // Reminder confirmation rows (28b) have no customer_id, only the address

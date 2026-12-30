@@ -142,7 +142,7 @@
             <input type="hidden" name="action" value="prune_inactive">
             <p>
                 <?= $inactiveCount ?> kunder har inte beställt, anmält sig eller fått en ny roll sedan <?= $lastInactiveYear ?> eller tidigare.
-                Gallring raderar kunden och mejlloggen. Beställningarna finns kvar utan namn, så lagersaldot påverkas inte.
+                Gallring raderar kunden och mejlloggen, och beställningar från före senaste säsongsstängningen. Nyare beställningar finns kvar utan namn, så lagersaldot påverkas inte.
             </p>
             <button type="submit" class="btn-danger"
                 onclick="return confirm('Radera <?= $inactiveCount ?> kunder permanent? Det går inte att ångra.')">
