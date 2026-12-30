@@ -84,6 +84,7 @@ class PreOrder
                 !empty($item['needs_manual_work']) ? 'ej_behandlad' : 'ej_tillämplig',
             ]);
         }
+        self::recalcProducts(array_column($items, 'product_id'));
 
         return ['id' => $orderId, 'order_number' => $orderNumber, 'customer_id' => $customerId];
     }
@@ -201,7 +202,12 @@ class PreOrder
     public static function deleteOrder(int $orderId): void
     {
         $pdo = Database::getConnection();
+        $products = $pdo->prepare('SELECT DISTINCT product_id FROM pre_order_items WHERE pre_order_id = ?');
+        $products->execute([$orderId]);
+        $productIds = $products->fetchAll(PDO::FETCH_COLUMN);
+
         $pdo->prepare('DELETE FROM pre_orders WHERE id = ?')->execute([$orderId]);
+        self::recalcProducts($productIds);
     }
 
     public static function updateOrderItem(int $itemId, int $productId, int $quantity): void
@@ -213,6 +219,10 @@ class PreOrder
         $prod->execute([$productId]);
         $product = $prod->fetch();
         if (!$product) return;
+
+        $old = $pdo->prepare('SELECT product_id FROM pre_order_items WHERE id = ?');
+        $old->execute([$itemId]);
+        $oldProductId = $old->fetchColumn();
 
         $pdo->prepare(
             'UPDATE pre_order_items
@@ -227,6 +237,7 @@ class PreOrder
             $product['needs_manual_work'] ? 'ej_behandlad' : 'ej_tillämplig',
             $itemId,
         ]);
+        self::recalcProducts([$oldProductId, $productId]);
 
         $row = $pdo->prepare('SELECT pre_order_id FROM pre_order_items WHERE id = ?');
         $row->execute([$itemId]);
@@ -247,11 +258,14 @@ class PreOrder
     {
         $pdo = Database::getConnection();
 
-        $row = $pdo->prepare('SELECT pre_order_id FROM pre_order_items WHERE id = ?');
+        $row = $pdo->prepare('SELECT pre_order_id, product_id FROM pre_order_items WHERE id = ?');
         $row->execute([$itemId]);
-        $orderId = (int) $row->fetchColumn();
+        $item = $row->fetch();
+        if (!$item) return;
+        $orderId = (int) $item['pre_order_id'];
 
         $pdo->prepare('DELETE FROM pre_order_items WHERE id = ?')->execute([$itemId]);
+        self::recalcProducts([$item['product_id']]);
 
         $count = $pdo->prepare(
             'SELECT COUNT(*) FROM pre_order_items
@@ -284,6 +298,7 @@ class PreOrder
             $product['needs_manual_work'],
             $product['needs_manual_work'] ? 'ej_behandlad' : 'ej_tillämplig',
         ]);
+        self::recalcProducts([$productId]);
 
         $count = $pdo->prepare(
             'SELECT COUNT(*) FROM pre_order_items
@@ -317,6 +332,17 @@ class PreOrder
         $saleStmt = $pdo->prepare('UPDATE local_sales SET calculated_price_ore = ? WHERE id = ?');
         foreach ($allocation['local_sales'] as $saleId => $priceOre) {
             $saleStmt->execute([$priceOre, $saleId]);
+        }
+    }
+
+    /**
+     * Every order change shifts later orders between batches (60), so callers pass
+     * each product the change touched. Ids may repeat or be false (row not found).
+     */
+    private static function recalcProducts(array $productIds): void
+    {
+        foreach (array_unique(array_filter(array_map('intval', $productIds))) as $productId) {
+            self::recalcProductPrices($productId);
         }
     }
 
