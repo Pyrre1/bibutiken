@@ -3,6 +3,7 @@
 require_once __DIR__ . '/../Core/Database.php';
 require_once __DIR__ . '/../Core/AnonymizedEmail.php';
 require_once __DIR__ . '/../Core/StockFifo.php';
+require_once __DIR__ . '/StockSeason.php';
 
 class PreOrder
 {
@@ -380,13 +381,14 @@ class PreOrder
             ];
         }
 
+        // Orders from a closed season (157) are already in the opening stock; their estimates stay frozen.
         $items = $pdo->prepare(
             'SELECT i.id, i.quantity, o.created_at
             FROM pre_order_items i
             JOIN pre_orders o ON o.id = i.pre_order_id
-            WHERE i.product_id = ?'
+            WHERE i.product_id = ? AND o.id >= ?'
         );
-        $items->execute([$productId]);
+        $items->execute([$productId, StockSeason::firstOrderId()]);
         foreach ($items->fetchAll() as $item) {
             $events[] = [
                 'type'     => StockFifo::TYPE_PREORDER,
@@ -412,7 +414,7 @@ class PreOrder
                     l.quantity, l.restocked_at, l.calculated_price_ore
             FROM lagersaldo l
             JOIN products p ON p.id = l.product_id
-            ORDER BY l.restocked_at DESC, l.created_at DESC'
+            ORDER BY l.restocked_at DESC, l.created_at DESC, l.id DESC'
         )->fetchAll();
 
         $remainingByBatch = [];

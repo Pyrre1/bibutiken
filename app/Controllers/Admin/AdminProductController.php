@@ -6,6 +6,7 @@ class AdminProductController
     {
         require_once __DIR__ . '/../../Models/Product.php';
         require_once __DIR__ . '/../../Models/PreOrder.php';
+        require_once __DIR__ . '/../../Models/StockSeason.php';
         require_once __DIR__ . '/../../Core/RequestInput.php';
 
         Auth::requireLogin();
@@ -74,6 +75,15 @@ class AdminProductController
                         $message = 'Lagerrad borttagen och priser omräknade.';
                     }
 
+                } elseif ($action === 'season_close') {
+                    $closed  = StockSeason::close();
+                    $message = sprintf(
+                        'Säsongen är stängd. %d lagerrader med det som var kvar fördes över, %d gamla lagerrader och %d butiksförsäljningar togs bort.',
+                        $closed['carried'],
+                        $closed['batches'],
+                        $closed['sales']
+                    );
+
                 } elseif ($action === 'local_sale_delete') {
                     $lsid = RequestInput::int($_POST, 'ls_id');
                     if ($lsid > 0) {
@@ -107,6 +117,8 @@ class AdminProductController
         $products     = Product::getAllProductsAdmin();
         $lagersaldo   = PreOrder::getLagersaldo();
         $localSales   = PreOrder::getLocalSales();
+        $seasonSummary  = StockSeason::summary();
+        $seasonClosedAt = StockSeason::closedAt();
         $pageTitle    = 'Produkter';
         $activePage   = 'products';
         $extraScripts = ['/assets/js/admin-products.js'];

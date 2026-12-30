@@ -311,3 +311,29 @@
     </table>
     <?php endif; ?>
 </div>
+
+<!-- ═══════════════════════════════════════════════════════
+    STÄNG SÄSONG (157)
+    ═══════════════════════════════════════════════════════ -->
+<?php if ($seasonSummary['batches'] > 0 || $seasonSummary['sales'] > 0): ?>
+<div class="saldo-section">
+    <h2>Stäng säsong</h2>
+    <p class="section-hint">
+        Gör detta när säsongen är slut, före första påfyllningen för nästa säsong.
+        Det som är kvar i varje lagerrad sparas som en ny lagerrad med dagens datum och samma pris.
+        Gamla lagerrader och all butiksförsäljning tas bort.
+        Beställningar från före stängningen påverkar sedan inte lagret, och deras beräknade pris ändras inte.
+    </p>
+    <?php if ($seasonClosedAt !== null): ?>
+        <p class="section-hint">Senast stängd: <?= Security::e(substr($seasonClosedAt, 0, strlen('YYYY-MM-DD'))) ?></p>
+    <?php endif; ?>
+    <form method="post">
+        <input type="hidden" name="csrf_token" value="<?= Security::e(Security::csrfToken()) ?>">
+        <input type="hidden" name="action" value="season_close">
+        <button type="submit"
+            onclick="return confirm('Stäng säsongen? <?= (int) $seasonSummary['batches'] ?> lagerrader och <?= (int) $seasonSummary['sales'] ?> butiksförsäljningar tas bort, <?= (int) $seasonSummary['carried'] ?> rader med det som är kvar sparas. Det går inte att ångra.')">
+            Stäng säsong
+        </button>
+    </form>
+</div>
+<?php endif; ?>
