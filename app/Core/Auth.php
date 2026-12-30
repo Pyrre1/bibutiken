@@ -21,13 +21,12 @@ class Auth
             return ['success' => false, 'message' => 'Fel användarnamn eller lösenord.'];
         }
 
-        if ($user['locked_until'] && strtotime($user['locked_until']) > time()) {
+        if (!self::claimAttempt($pdo, (int) $user['id'])) {
             LoginLog::record($user['username'], LoginLog::RESULT_LOCKED);
             return ['success' => false, 'message' => 'Kontot är temporärt låst. Försök igen senare.'];
         }
 
         if (!password_verify($password, $user['password_hash'])) {
-            self::registerFailedAttempt($pdo, $user);
             LoginLog::record($user['username'], LoginLog::RESULT_WRONG_PASSWORD);
             return ['success' => false, 'message' => 'Fel användarnamn eller lösenord.'];
         }
@@ -50,17 +49,21 @@ class Auth
         return ['success' => true];
     }
 
-    private static function registerFailedAttempt(PDO $pdo, array $user): void
+    /**
+     * Counts the attempt as failed before the password is checked, in one atomic UPDATE, so parallel
+     * requests cannot all pass the lock check on the same count (finding 44). A success resets it.
+     * locked_until is set before failed_attempts so both read the old value, whatever the SQL mode.
+     */
+    private static function claimAttempt(PDO $pdo, int $userId): bool
     {
-        $attempts = $user['failed_attempts'] + 1;
-        $lockedUntil = null;
-
-        if ($attempts >= self::MAX_ATTEMPTS) {
-            $lockedUntil = date('Y-m-d H:i:s', time() + self::LOCKOUT_MINUTES * 60);
-        }
-
-        $stmt = $pdo->prepare('UPDATE admin_users SET failed_attempts = ?, locked_until = ? WHERE id = ?');
-        $stmt->execute([$attempts, $lockedUntil, $user['id']]);
+        $stmt = $pdo->prepare(
+            'UPDATE admin_users
+             SET locked_until = IF(failed_attempts + 1 >= ?, NOW() + INTERVAL ? MINUTE, NULL),
+                 failed_attempts = failed_attempts + 1
+             WHERE id = ? AND (locked_until IS NULL OR locked_until <= NOW())'
+        );
+        $stmt->execute([self::MAX_ATTEMPTS, self::LOCKOUT_MINUTES, $userId]);
+        return $stmt->rowCount() === 1;
     }
 
     public static function isLoggedIn(): bool
