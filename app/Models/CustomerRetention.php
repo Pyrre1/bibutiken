@@ -11,7 +11,8 @@ require_once __DIR__ . '/../Core/Database.php';
  */
 class CustomerRetention
 {
-    private const INACTIVE_SEASONS = 3;
+    /** Public: the privacy policy and the order forms print it. */
+    public const INACTIVE_SEASONS = 3;
     /** Set by the owner (or by anonymize), not by the customer, so it is not activity. */
     private const NO_MAIL_ROLE = 'ingen_mejl';
 

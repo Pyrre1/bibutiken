@@ -643,6 +643,10 @@ class PreOrder
 
     private const IP_HASH_ALGORITHM = 'sha256';
     private const IP_HASH_PURPOSE = 'ip';
+    /** Retention of the hashed IP: the rate limit only looks one hour back. Public: the privacy policy prints it. */
+    public const RATE_LIMIT_RETENTION_HOURS = 2;
+    /** Rejected submits (hashed IP + typed address) kept to spot abuse. Public: the privacy policy prints it. */
+    public const REJECTED_LOG_RETENTION_DAYS = 30;
 
     /**
      * Keyed hash (HMAC): the IPv4 space can be hashed in minutes, so a salt kept in the
@@ -657,10 +661,10 @@ class PreOrder
     {
         $pdo = Database::getConnection();
 
-        // Lazy cleanup — remove entries older than 2 hours
+        // Lazy cleanup
         $pdo->prepare(
-            'DELETE FROM preorder_rate_limit WHERE attempted_at < DATE_SUB(NOW(), INTERVAL 2 HOUR)'
-        )->execute();
+            'DELETE FROM preorder_rate_limit WHERE attempted_at < DATE_SUB(NOW(), INTERVAL ? HOUR)'
+        )->execute([self::RATE_LIMIT_RETENTION_HOURS]);
 
         $stmt = $pdo->prepare(
             'SELECT COUNT(*) FROM preorder_rate_limit
@@ -682,10 +686,10 @@ class PreOrder
     {
         $pdo = Database::getConnection();
 
-        // Lazy cleanup — remove entries older than 30 days
+        // Lazy cleanup
         $pdo->prepare(
-            'DELETE FROM preorder_rejected_log WHERE rejected_at < DATE_SUB(NOW(), INTERVAL 30 DAY)'
-        )->execute();
+            'DELETE FROM preorder_rejected_log WHERE rejected_at < DATE_SUB(NOW(), INTERVAL ? DAY)'
+        )->execute([self::REJECTED_LOG_RETENTION_DAYS]);
 
         $pdo->prepare(
             'INSERT INTO preorder_rejected_log (hashed_ip, attempted_email, reason) VALUES (?, ?, ?)'

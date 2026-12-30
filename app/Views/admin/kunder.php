@@ -284,8 +284,9 @@
                     <h3>Radera enligt GDPR</h3>
                     <p>När kunden begär radering. Namn och e-post tas bort. Ordrarna finns kvar utan personuppgifter.
                         Går inte att ångra.</p>
-                    <p class="muted">Efteråt: radera gamla CSV-exporter med kunden på din dator och anteckna
-                        datum för begäran och åtgärd. Svara kunden inom en månad.</p>
+                    <p class="muted">Efteråt: radera gamla CSV-exporter med kunden på din dator, radera kunden i
+                        bokföringsprogrammet utom kvitton och fakturor (sparas 7 år enligt bokföringslagen) och
+                        anteckna datum för begäran och åtgärd. Svara kunden inom en månad.</p>
                     <label>Bekräfta namn: <input type="text" name="confirm_name" required></label>
                     <label>Bekräfta e-post: <input type="email" name="confirm_email" required></label>
                     <div class="form-submit-row">

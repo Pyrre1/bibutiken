@@ -33,6 +33,7 @@ class PreOrderController
         require_once __DIR__ . '/../../Core/ReminderConfirmMail.php';
         require_once __DIR__ . '/../../Models/ReminderConfirmation.php';
         require_once __DIR__ . '/../../Models/BlockedEmail.php';
+        require_once __DIR__ . '/../../Models/CustomerRetention.php';
 
         $pageTitle    = 'Förbeställning';
         $activePage   = 'preorder';

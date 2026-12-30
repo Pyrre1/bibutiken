@@ -17,10 +17,10 @@ class MailService
 
     // PHPMailer's default is 300 s per SMTP command: one hanging mail would eat a whole bulk request
     private const SMTP_TIMEOUT_SECONDS = 30;
-    /** Retention (130): who got which mail, kept 2 years. */
-    private const MAIL_LOG_RETENTION_YEARS = 2;
+    /** Retention (130): who got which mail, kept 2 years. Public: the privacy policy prints it. */
+    public const MAIL_LOG_RETENTION_YEARS = 2;
     /** Rows without customer are unconfirmed reminder sign-ups (143): no consent, so kept only until about the next order season. */
-    private const UNLINKED_RETENTION_DAYS = 90;
+    public const UNLINKED_RETENTION_DAYS = 90;
 
     private array $config;
     private ?PHPMailer $phpMailer = null;
