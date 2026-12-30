@@ -225,19 +225,26 @@ class PreOrder
         $old->execute([$itemId]);
         $oldProductId = $old->fetchColumn();
 
-        $pdo->prepare(
-            'UPDATE pre_order_items
-            SET product_id = ?, quantity = ?, unit_price_ore = ?, needs_manual_work = ?,
-                manual_work_status = ?
-            WHERE id = ?'
-        )->execute([
-            $productId,
-            $quantity,
-            $product['price_ore'],
-            $product['needs_manual_work'],
-            $product['needs_manual_work'] ? 'ej_behandlad' : 'ej_tillämplig',
-            $itemId,
-        ]);
+        // Same product (33): the one "Spara" form always posts product + quantity, so keep
+        // the manual-work flag and status; only a new product starts the work over.
+        if ((int) $oldProductId === $productId) {
+            $pdo->prepare('UPDATE pre_order_items SET quantity = ?, unit_price_ore = ? WHERE id = ?')
+                ->execute([$quantity, $product['price_ore'], $itemId]);
+        } else {
+            $pdo->prepare(
+                'UPDATE pre_order_items
+                SET product_id = ?, quantity = ?, unit_price_ore = ?, needs_manual_work = ?,
+                    manual_work_status = ?
+                WHERE id = ?'
+            )->execute([
+                $productId,
+                $quantity,
+                $product['price_ore'],
+                $product['needs_manual_work'],
+                $product['needs_manual_work'] ? 'ej_behandlad' : 'ej_tillämplig',
+                $itemId,
+            ]);
+        }
         self::recalcProducts([$oldProductId, $productId]);
 
         $row = $pdo->prepare('SELECT pre_order_id FROM pre_order_items WHERE id = ?');
